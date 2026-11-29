@@ -1,0 +1,307 @@
+{
+  "result": [
+    {
+      "results": [
+        {
+          "products": 236,
+          "unique_codes": 236,
+          "pending_stock": 236,
+          "reserved": 0
+        }
+      ],
+      "success": true,
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "ENAM",
+        "served_by_colo": "ATL",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.8789
+        },
+        "duration": 0.8789,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 577536,
+        "rows_read": 236,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "results": [
+        {
+          "kind": "accessory",
+          "total": 57
+        },
+        {
+          "kind": "garment",
+          "total": 179
+        }
+      ],
+      "success": true,
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "ENAM",
+        "served_by_colo": "ATL",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.6077
+        },
+        "duration": 0.6077,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 577536,
+        "rows_read": 472,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "results": [
+        {
+          "photos": 367
+        }
+      ],
+      "success": true,
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "ENAM",
+        "served_by_colo": "ATL",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1405
+        },
+        "duration": 0.1405,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 577536,
+        "rows_read": 367,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "results": [
+        {
+          "total": 0
+        }
+      ],
+      "success": true,
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "ENAM",
+        "served_by_colo": "ATL",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1726
+        },
+        "duration": 0.1726,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 577536,
+        "rows_read": 0,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "results": [
+        {
+          "total": 0
+        }
+      ],
+      "success": true,
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "ENAM",
+        "served_by_colo": "ATL",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1288
+        },
+        "duration": 0.1288,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 577536,
+        "rows_read": 0,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "results": [
+        {
+          "name": "business_settings"
+        },
+        {
+          "name": "cash_movements"
+        },
+        {
+          "name": "cash_sessions"
+        },
+        {
+          "name": "catalog_source"
+        },
+        {
+          "name": "categories"
+        },
+        {
+          "name": "customers"
+        },
+        {
+          "name": "events"
+        },
+        {
+          "name": "financial_entries"
+        },
+        {
+          "name": "import_runs"
+        },
+        {
+          "name": "inventory_audit"
+        },
+        {
+          "name": "items"
+        },
+        {
+          "name": "order_lines"
+        },
+        {
+          "name": "orders"
+        },
+        {
+          "name": "payments"
+        },
+        {
+          "name": "product_images"
+        },
+        {
+          "name": "products"
+        },
+        {
+          "name": "refunds"
+        },
+        {
+          "name": "sale_meta"
+        },
+        {
+          "name": "schema_migrations"
+        },
+        {
+          "name": "stock_movements"
+        }
+      ],
+      "success": true,
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "ENAM",
+        "served_by_colo": "ATL",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.2803
+        },
+        "duration": 0.2803,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 577536,
+        "rows_read": 72,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "results": [],
+      "success": true,
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "ENAM",
+        "served_by_colo": "ATL",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.6069
+        },
+        "duration": 0.6069,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 577536,
+        "rows_read": 847,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "results": [
+        {
+          "id": "catalog-2026-10-28",
+          "garments": 179,
+          "accessories": 57,
+          "images": 367,
+          "source_sha256": "8323b2714acb4aae887112dd6814c2787d4cb2871e92f6debb2f53862d8847fe"
+        }
+      ],
+      "success": true,
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "ENAM",
+        "served_by_colo": "ATL",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1792
+        },
+        "duration": 0.1792,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 577536,
+        "rows_read": 1,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "results": [
+        {
+          "sku": "7159",
+          "catalog_id": "XL-005",
+          "name": "Vestido largo fucsia",
+          "category": "Liquidación"
+        },
+        {
+          "sku": "6598",
+          "catalog_id": "XL-227",
+          "name": "Vestido largo borgoña con detalle dorado",
+          "category": "Largos"
+        }
+      ],
+      "success": true,
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "ENAM",
+        "served_by_colo": "ATL",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1804
+        },
+        "duration": 0.1804,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 577536,
+        "rows_read": 4,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    }
+  ],
+  "errors": [],
+  "messages": [],
+  "success": true,
+  "status": 200
+}

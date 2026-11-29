@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es-PE">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#167e70" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="apple-mobile-web-app-title" content="FLEXQR Stock" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <title>FLEXQR Stock Manager</title>
+    <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="shortcut icon" href="/icons/favicon-32.png" type="image/png" />
+    <link rel="stylesheet" href="/transitions.css" />
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/roles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <div class="boot boot-skeleton" aria-busy="true" aria-label="Cargando espacio de trabajo">
+        <div class="boot-skel-head">
+          <img src="/icons/icon-192.png" alt="Logo oficial FLEXQR" class="brand-logo-img" width="40" height="40" />
+          <div>
+            <strong>FLEXQR Stock Manager</strong>
+            <p>Preparando tu espacio de trabajo…</p>
+          </div>
+        </div>
+        <div class="skel-kpis">
+          <span class="skel-card"></span>
+          <span class="skel-card"></span>
+          <span class="skel-card"></span>
+          <span class="skel-card"></span>
+        </div>
+        <div class="skel-table">
+          <span class="skel-row"></span>
+          <span class="skel-row"></span>
+          <span class="skel-row"></span>
+          <span class="skel-row"></span>
+          <span class="skel-row"></span>
+        </div>
+      </div>
+    </div>
+    <dialog id="dialog"><div class="t-modal" id="modal"></div></dialog>
+    <div
+      class="t-toast toast"
+      id="toast"
+      role="status"
+      aria-live="polite"
+    ></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

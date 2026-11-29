@@ -1,0 +1,7 @@
+[
+  {
+    "url": "https://odoocdn.com/web/assets/1/7ff8e84/web.assets_frontend_minimal.min.js",
+    "local": "odoo-public-bundle.js",
+    "scope": "Frontend público; no POS autenticado"
+  }
+]

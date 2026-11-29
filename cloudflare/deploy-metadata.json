@@ -1,0 +1,41 @@
+{
+  "main_module": "worker.mjs",
+  "compatibility_date": "2026-10-28",
+  "bindings": [
+    {
+      "type": "d1",
+      "name": "XILIANA_DB",
+      "id": "36bee13b-f7e3-432e-bb88-d76ac5ce31b5"
+    },
+    {
+      "type": "r2_bucket",
+      "name": "PRODUCT_MEDIA",
+      "bucket_name": "xiliana-stock-media"
+    },
+    {
+      "type": "plain_text",
+      "name": "APP_ORIGIN",
+      "text": "https://stock.comunidadfortaleza.com"
+    },
+    {
+      "type": "plain_text",
+      "name": "GOOGLE_CLIENT_ID",
+      "text": "214096919613-9dfr2jqv20uej4skl1u3qk1nels9dicv.apps.googleusercontent.com"
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": false
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.01
+    }
+  },
+  "keep_bindings": [
+    "secret_text"
+  ]
+}

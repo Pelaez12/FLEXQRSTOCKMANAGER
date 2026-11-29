@@ -1,0 +1,16 @@
+{
+  "checked_date": "2026-10-28",
+  "garments": 179,
+  "accessories": 57,
+  "total": 236,
+  "stock_unknown": 236,
+  "unique_codes": 236,
+  "sales_history_available": false,
+  "costs_available": false,
+  "discrepancies": [],
+  "source_sha256": {
+    "Xiliana-Inventario-Actual-2026-10-27.xlsx": "a061cd3569e126320563476269dafcd9b07afc33db1b869f9d0a3dc6166b6d5c",
+    "catalogo-web-2026-10-28.js": "648bf13945eda896730574c23e5b4aa4ce194e8dbcbd7a80298d0ab09d33fe16",
+    "accesorios-web-2026-10-28.html": "b565004faac030e74b5fb5f6c9f72fbd22eaea4c1102a859f8f7049eb6d4fa7b"
+  }
+}

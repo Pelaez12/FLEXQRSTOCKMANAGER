@@ -1,0 +1,50 @@
+name: Build FLEXQR Detector APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Debug APK
+        working-directory: android-yape-detector
+        run: gradle assembleDebug --no-daemon
+
+      - name: Stage APK artifact
+        run: cp android-yape-detector/app/build/outputs/apk/debug/app-debug.apk FLEXQR-Detector-Pagos.apk
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FLEXQR-Detector-Pagos
+          path: FLEXQR-Detector-Pagos.apk
+
+      - name: Publish APK to GitHub Release (apk-latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view apk-latest >/dev/null 2>&1; then
+            gh release upload apk-latest FLEXQR-Detector-Pagos.apk --clobber
+          else
+            gh release create apk-latest FLEXQR-Detector-Pagos.apk --title "FLEXQR Detector Pagos APK" --notes "APK oficial Android para el dueño del negocio"
+          fi

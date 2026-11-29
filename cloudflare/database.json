@@ -1,0 +1,17 @@
+{
+  "account_id": "83e248e9a6c0bde11d8ecf87f047437f",
+  "database_id": "36bee13b-f7e3-432e-bb88-d76ac5ce31b5",
+  "database_name": "xiliana-boutique",
+  "binding_name": "XILIANA_DB",
+  "created_at": "2026-10-28T14:46:14Z",
+  "catalog_products": 236,
+  "garments": 179,
+  "accessories": 57,
+  "image_references": 367,
+  "tables": 20,
+  "stock_unknown": 236,
+  "verified_foreign_keys": true,
+  "web_connected": false,
+  "manager_connected": false,
+  "culqi_connected": false
+}

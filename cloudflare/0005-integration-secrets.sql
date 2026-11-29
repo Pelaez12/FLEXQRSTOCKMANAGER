@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS integration_secrets (provider TEXT NOT NULL, environment TEXT NOT NULL, field TEXT NOT NULL, iv TEXT NOT NULL, ciphertext TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(provider,environment,field));

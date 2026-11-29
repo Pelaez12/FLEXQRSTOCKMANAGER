@@ -1,0 +1,87 @@
+{
+  "id": "/panel",
+  "name": "FLEXQR Stock Manager · Xiliana Boutique",
+  "short_name": "FLEXQR Stock",
+  "description": "Gestor de inventario, punto de venta móvil, sedes y facturación electrónica de Xiliana Boutique.",
+  "start_url": "/panel",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": [
+    "window-controls-overlay",
+    "standalone",
+    "minimal-ui"
+  ],
+  "theme_color": "#167e70",
+  "background_color": "#f6f8f7",
+  "orientation": "any",
+  "lang": "es-PE",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Punto de Venta",
+      "short_name": "POS",
+      "description": "Abrir el punto de venta y registrar ventas",
+      "url": "/panel#pos",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Inventario",
+      "short_name": "Stock",
+      "description": "Consultar y contar existencias por sede",
+      "url": "/panel#inventory",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Caja",
+      "short_name": "Caja",
+      "description": "Apertura, arqueo y cierre de caja",
+      "url": "/panel#cash",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "categories": [
+    "business",
+    "productivity",
+    "shopping"
+  ]
+}

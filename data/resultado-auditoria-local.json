@@ -1,0 +1,13 @@
+{
+  "date": "2026-10-28",
+  "scope": "Modelo local y datos; no integración Culqi ni infraestructura productiva",
+  "tests_run": 19,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "passed": true,
+  "broken_document_links": [],
+  "real_payments_executed": false,
+  "production_database_tested": false,
+  "culqi_sandbox_tested": false
+}

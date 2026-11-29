@@ -1,0 +1,4379 @@
+[
+  {
+    "catalog_id": "XL-059",
+    "kind": "garment",
+    "inventory_code": "9144",
+    "web_code": null,
+    "name": "Vestido de gala en degradado",
+    "category": "Gala",
+    "price_cents": 74900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-059/01-R027.jpeg",
+      "./images/productos-reales/XL-059/03-R029.jpeg",
+      "./images/productos-reales/XL-059/02-R028.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-060",
+    "kind": "garment",
+    "inventory_code": "6114",
+    "web_code": null,
+    "name": "Vestido de gasa azul",
+    "category": "Gala",
+    "price_cents": 64900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-060/01-R015.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-061",
+    "kind": "garment",
+    "inventory_code": "7227",
+    "web_code": null,
+    "name": "Vestido largo morado claro",
+    "category": "Gala",
+    "price_cents": 64900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-061/01-R035.jpeg",
+      "./images/productos-reales/XL-061/02-R038.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-062",
+    "kind": "garment",
+    "inventory_code": "7838",
+    "web_code": null,
+    "name": "Vestido largo corte sirena negro con lazo y mangas",
+    "category": "Gala",
+    "price_cents": 54900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-062/01-R043.jpeg",
+      "./images/productos-reales/XL-062/03-R046.jpeg",
+      "./images/productos-reales/XL-062/02-R045.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-063",
+    "kind": "garment",
+    "inventory_code": "6081",
+    "web_code": null,
+    "name": "Vestido corto cuello diagonal, plisado y liso",
+    "category": "Cortos",
+    "price_cents": 31900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-063/01-R165.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-064",
+    "kind": "garment",
+    "inventory_code": "6589",
+    "web_code": null,
+    "name": "Vestido corto celeste con corte sirena",
+    "category": "Cortos",
+    "price_cents": 23900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-064/01-R049.jpeg",
+      "./images/productos-reales/XL-064/02-R050.jpeg",
+      "./images/productos-reales/XL-064/03-R156.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-065",
+    "kind": "garment",
+    "inventory_code": "6655",
+    "web_code": null,
+    "name": "Vestido Corto Bellmet asimétrica color verde",
+    "category": "Cortos",
+    "price_cents": 18900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-065/02-R096.jpeg",
+      "./images/productos-reales/XL-065/01-R093.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-066",
+    "kind": "garment",
+    "inventory_code": "2025",
+    "web_code": "2025",
+    "name": "Vestido color verde terciopelo semi drapeado con manga y escote",
+    "category": "Cortos",
+    "price_cents": 42900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-066/01-R094.jpeg",
+      "./images/productos-reales/XL-066/02-R095.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-067",
+    "kind": "garment",
+    "inventory_code": "7618",
+    "web_code": null,
+    "name": "Vestido corto blanco drapeado con mangas largas",
+    "category": "Cortos",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-067/01-R132.jpeg",
+      "./images/productos-reales/XL-067/02-R133.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-068",
+    "kind": "garment",
+    "inventory_code": "5632",
+    "web_code": null,
+    "name": "Vestido de cuello cuadrado de manga larga color rosado",
+    "category": "Cortos",
+    "price_cents": 29900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-068/01-R065.jpeg",
+      "./images/productos-reales/XL-068/02-R066.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-069",
+    "kind": "garment",
+    "inventory_code": "5506",
+    "web_code": null,
+    "name": "Vestido corto drapeado de mangas",
+    "category": "Cortos",
+    "price_cents": 37900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-069/01-R142.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-070",
+    "kind": "garment",
+    "inventory_code": "9481",
+    "web_code": null,
+    "name": "Bandage dress nude con blanco",
+    "category": "Bandage",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-070/01-R154.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-071",
+    "kind": "garment",
+    "inventory_code": "5486",
+    "web_code": null,
+    "name": "Vestido Bandage Dorado",
+    "category": "Bandage",
+    "price_cents": 44900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-071/01-R126.jpeg",
+      "./images/productos-reales/XL-071/02-R127.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-073",
+    "kind": "garment",
+    "inventory_code": "7593",
+    "web_code": null,
+    "name": "Vestido Bandage rojo",
+    "category": "Bandage",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-073/01-R107.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-074",
+    "kind": "garment",
+    "inventory_code": "7006",
+    "web_code": null,
+    "name": "Vestido Bandage negro con rosado y perlas rosadas",
+    "category": "Bandage",
+    "price_cents": 67900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-074/01-R060.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-075",
+    "kind": "garment",
+    "inventory_code": "5139",
+    "web_code": null,
+    "name": "Vestido Bandage negro con lazo blanco",
+    "category": "Bandage",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-075/01-R026.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-076",
+    "kind": "garment",
+    "inventory_code": "6027",
+    "web_code": null,
+    "name": "Vestido Bandage Amarillo — mini",
+    "category": "Bandage",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-076/01-R149.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-077",
+    "kind": "garment",
+    "inventory_code": "7733",
+    "web_code": null,
+    "name": "Vestido Bandage Amarillo — midi",
+    "category": "Bandage",
+    "price_cents": 42900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-077/01-R055.jpeg",
+      "./images/productos-reales/XL-077/03-R148.jpeg",
+      "./images/productos-reales/XL-077/02-R059.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-005",
+    "kind": "garment",
+    "inventory_code": "7159",
+    "web_code": null,
+    "name": "Vestido largo fucsia",
+    "category": "Liquidación",
+    "price_cents": 19450,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-005/01-R033.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-006",
+    "kind": "garment",
+    "inventory_code": "9209",
+    "web_code": null,
+    "name": "Vestido largo amarillo con lazo",
+    "category": "Largos",
+    "price_cents": 44900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-006/01-R030.jpeg",
+      "./images/productos-reales/XL-006/02-R034.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-010",
+    "kind": "garment",
+    "inventory_code": "6006",
+    "web_code": null,
+    "name": "Vestido corto azul con estampado floral",
+    "category": "Liquidación",
+    "price_cents": 6870,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-010/01-R155.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-014",
+    "kind": "garment",
+    "inventory_code": "6092",
+    "web_code": null,
+    "name": "Vestido bandage verde con rayas",
+    "category": "Bandage",
+    "price_cents": 37900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-014/01-R152.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-016",
+    "kind": "garment",
+    "inventory_code": "8538",
+    "web_code": null,
+    "name": "Vestido transparente con diamantes de imitación",
+    "category": "Liquidación",
+    "price_cents": 16450,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-016/01-R031.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-017",
+    "kind": "garment",
+    "inventory_code": "5721",
+    "web_code": null,
+    "name": "Vestido corto dorado de una manga",
+    "category": "Liquidación",
+    "price_cents": 19450,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-017/01-R044.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-020",
+    "kind": "garment",
+    "inventory_code": "5769",
+    "web_code": null,
+    "name": "Vestido rojo largo de manga abanicada",
+    "category": "Largos",
+    "price_cents": 28900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-020/01-R128.jpeg",
+      "./images/productos-reales/XL-020/02-R129.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-022",
+    "kind": "garment",
+    "inventory_code": "9740",
+    "web_code": null,
+    "name": "Vestido blanco de corte sirena de manga larga de rosas",
+    "category": "Largos",
+    "price_cents": 34900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-022/01-R047.jpeg",
+      "./images/productos-reales/XL-022/02-R048.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-023",
+    "kind": "garment",
+    "inventory_code": "5175",
+    "web_code": null,
+    "name": "Vestido largo crema de mangas",
+    "category": "Largos",
+    "price_cents": 31900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-023/01-R051.jpeg",
+      "./images/productos-reales/XL-023/02-R056.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-024",
+    "kind": "garment",
+    "inventory_code": "7730",
+    "web_code": null,
+    "name": "Vestido largo amarillo corte romano",
+    "category": "Largos",
+    "price_cents": 44900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-024/01-R122.jpeg",
+      "./images/productos-reales/XL-024/02-R123.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-035",
+    "kind": "garment",
+    "inventory_code": "9366",
+    "web_code": null,
+    "name": "Vestido corto de una manga color marrón",
+    "category": "Cortos con brillo",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-035/01-R006.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-038",
+    "kind": "garment",
+    "inventory_code": "5650",
+    "web_code": null,
+    "name": "Vestido corto de lentejuelas rosado de una manga",
+    "category": "Cortos con brillo",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-038/01-R125.jpeg",
+      "./images/productos-reales/XL-038/WA-Brillos-B10-1.png",
+      "./images/productos-reales/XL-038/WA-Brillos-B10-2.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-039",
+    "kind": "garment",
+    "inventory_code": "9810",
+    "web_code": null,
+    "name": "Vestido verde de lentejuelas y mostacillas",
+    "category": "Cortos con brillo",
+    "price_cents": 32900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-039/01-R005.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-040",
+    "kind": "garment",
+    "inventory_code": "6310",
+    "web_code": null,
+    "name": "Vestido corto 3/4 de lentejuelas con terciopelo en el busto",
+    "category": "Cortos con brillo",
+    "price_cents": 39900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-040/01-R014.jpeg",
+      "./images/productos-reales/XL-040/WA-Brillos-B12-3.png",
+      "./images/productos-reales/XL-040/WA-Brillos-B12-2.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-049",
+    "kind": "garment",
+    "inventory_code": "7841",
+    "web_code": null,
+    "name": "Vestido corto rojo de lentejuelas",
+    "category": "Cortos con brillo",
+    "price_cents": 29800,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-049/01-R052.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-051",
+    "kind": "garment",
+    "inventory_code": "7138",
+    "web_code": null,
+    "name": "Vestido corto de lentejuelas celeste y azul",
+    "category": "Cortos con brillo",
+    "price_cents": 44900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-051/01-R147.jpeg",
+      "./images/productos-reales/XL-051/WA-Brillos-B23-2.png",
+      "./images/productos-reales/XL-051/WA-Brillos-B23-1.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-052",
+    "kind": "garment",
+    "inventory_code": "9616",
+    "web_code": null,
+    "name": "Vestido corto asimétrico de lentejuelas azul",
+    "category": "Cortos con brillo",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-052/01-R069.jpeg",
+      "./images/productos-reales/XL-052/02-R070.jpeg",
+      "./images/productos-reales/XL-052/03-R071.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-057",
+    "kind": "garment",
+    "inventory_code": "7133",
+    "web_code": null,
+    "name": "Vestido corto blanco de lentejuelas",
+    "category": "Cortos con brillo",
+    "price_cents": 34900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-057/01-R002.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-078",
+    "kind": "garment",
+    "inventory_code": "9696",
+    "web_code": null,
+    "name": "Vestido corto negro de brillos plateados",
+    "category": "Cortos con brillo",
+    "price_cents": 54900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-078/01-R011.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-079",
+    "kind": "garment",
+    "inventory_code": "7836",
+    "web_code": null,
+    "name": "Vestido corto Blanco de una manga",
+    "category": "Cortos",
+    "price_cents": 28900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-079/01-R160.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-080",
+    "kind": "garment",
+    "inventory_code": "8563",
+    "web_code": null,
+    "name": "Vestido corto drapeado",
+    "category": "Liquidación",
+    "price_cents": 9960,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-080/01-R163.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-081",
+    "kind": "garment",
+    "inventory_code": "7853",
+    "web_code": null,
+    "name": "Vestido largo marrón con detalle plateados",
+    "category": "Cortos",
+    "price_cents": 31900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-081/01-R140.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-082",
+    "kind": "garment",
+    "inventory_code": "6085",
+    "web_code": null,
+    "name": "Vestido corto con escote y detalles plateados",
+    "category": "Cortos",
+    "price_cents": 27900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-082/01-R157.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-083",
+    "kind": "garment",
+    "inventory_code": "6307",
+    "web_code": null,
+    "name": "Vestido 3/4 blanco de mangas con strass plateadas",
+    "category": "Cortos",
+    "price_cents": 54900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-083/01-R113.jpeg",
+      "./images/productos-reales/XL-083/02-R114.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-084",
+    "kind": "garment",
+    "inventory_code": "9399",
+    "web_code": null,
+    "name": "Vestido corto satín (Talla S)",
+    "category": "Cortos",
+    "price_cents": 17900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-084/01-R010.jpeg",
+      "./images/productos-reales/XL-084/02-R159.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-085",
+    "kind": "garment",
+    "inventory_code": "7184",
+    "web_code": null,
+    "name": "Vestido corto drapeado marrón con blanco",
+    "category": "Cortos",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-085/01-R013.jpeg",
+      "./images/productos-reales/XL-085/02-R162.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-086",
+    "kind": "garment",
+    "inventory_code": "6591",
+    "web_code": null,
+    "name": "Vestido crema de Gaza con detalles estrellas doradas",
+    "category": "Cortos",
+    "price_cents": 28900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-086/01-R161.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-088",
+    "kind": "garment",
+    "inventory_code": "6176",
+    "web_code": null,
+    "name": "Vestido largo azul corte sirena con tirantes cruzados",
+    "category": "Gala",
+    "price_cents": 49900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-088/01-R039.jpeg",
+      "./images/productos-reales/XL-088/02-R040.jpeg",
+      "./images/productos-reales/XL-088/03-R042.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-089",
+    "kind": "garment",
+    "inventory_code": "6039",
+    "web_code": null,
+    "name": "Vestido largo de gala dorado",
+    "category": "Gala",
+    "price_cents": 54900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-089/01-R124.jpeg",
+      "./images/productos-reales/XL-089/02-R130.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-090",
+    "kind": "garment",
+    "inventory_code": "7495",
+    "web_code": null,
+    "name": "Vestido de gala gamusa color guinda con perlas",
+    "category": "Gala",
+    "price_cents": 58900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-090/01-R076.jpeg",
+      "./images/productos-reales/XL-090/02-R077.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-091",
+    "kind": "garment",
+    "inventory_code": "7506",
+    "web_code": null,
+    "name": "Vestido elegante sirena color verde",
+    "category": "Gala",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-091/01-R074.jpeg",
+      "./images/productos-reales/XL-091/02-R075.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-092",
+    "kind": "garment",
+    "inventory_code": "7285",
+    "web_code": null,
+    "name": "Vestido largo de gala lentejuelas negro con mangas",
+    "category": "Gala",
+    "price_cents": 72900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-092/01-R082.jpeg",
+      "./images/productos-reales/XL-092/02-R087.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-093",
+    "kind": "garment",
+    "inventory_code": "6329",
+    "web_code": null,
+    "name": "Vestido fucsia con escote y pliegue izquierdo",
+    "category": "Gala",
+    "price_cents": 54900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-093/01-R072.jpeg",
+      "./images/productos-reales/XL-093/02-R078.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-094",
+    "kind": "garment",
+    "inventory_code": "5820",
+    "web_code": null,
+    "name": "Vestido largo de gala asimétrico de una manga dorado con negro",
+    "category": "Gala",
+    "price_cents": 57900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-094/01-R090.jpeg",
+      "./images/productos-reales/XL-094/02-R091.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-095",
+    "kind": "garment",
+    "inventory_code": "6713",
+    "web_code": null,
+    "name": "Vestido corte acampanado de tejido brillante",
+    "category": "Gala",
+    "price_cents": 58900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-095/02-R073.jpeg",
+      "./images/productos-reales/XL-095/01-R068.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-096",
+    "kind": "garment",
+    "inventory_code": "8594",
+    "web_code": null,
+    "name": "Vestido sirena color verde gamuzado con mangas y cuello cuadrado",
+    "category": "Gala",
+    "price_cents": 51900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-096/02-R083.jpeg",
+      "./images/productos-reales/XL-096/01-R079.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-097",
+    "kind": "garment",
+    "inventory_code": "5108",
+    "web_code": null,
+    "name": "Vestido sirena de lentejuelas verdes con detalles en los hombros",
+    "category": "Gala",
+    "price_cents": 54900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-097/01-R086.jpeg",
+      "./images/productos-reales/XL-097/02-R092.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-098",
+    "kind": "garment",
+    "inventory_code": "5895",
+    "web_code": null,
+    "name": "Vestido largo de mangas semi drapeado con detalles de brillos en",
+    "category": "Gala",
+    "price_cents": 54900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-098/01-R084.jpeg",
+      "./images/productos-reales/XL-098/02-R085.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-099",
+    "kind": "garment",
+    "inventory_code": "5169",
+    "web_code": null,
+    "name": "Vestido asimétrico dorado largo de gala",
+    "category": "Gala",
+    "price_cents": 64900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-099/01-R100.jpeg",
+      "./images/productos-reales/XL-099/02-R101.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-100",
+    "kind": "garment",
+    "inventory_code": "5252",
+    "web_code": null,
+    "name": "Vestido rojo de gala con strass plateadas",
+    "category": "Gala",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-100/01-R064.jpeg",
+      "./images/productos-reales/XL-100/02-R102.jpeg",
+      "./images/productos-reales/XL-100/03-R103.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-101",
+    "kind": "garment",
+    "inventory_code": "5221",
+    "web_code": null,
+    "name": "Vestido de gala rojo con aplicaciones plateadas",
+    "category": "Gala",
+    "price_cents": 34900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-101/01-R062.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-102",
+    "kind": "garment",
+    "inventory_code": "6254",
+    "web_code": null,
+    "name": "Vestido largo con semi cola y detalles de pedrería plateados y mora",
+    "category": "Gala",
+    "price_cents": 69900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-102/01-R106.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-103",
+    "kind": "garment",
+    "inventory_code": "5757",
+    "web_code": null,
+    "name": "Vestido sirena de gala verde con perlas",
+    "category": "Gala",
+    "price_cents": 72900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-103/01-R105.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-104",
+    "kind": "garment",
+    "inventory_code": "8841",
+    "web_code": null,
+    "name": "Vestido de gala de lentejuelas color Brown",
+    "category": "Gala",
+    "price_cents": 58900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-104/01-R023.jpeg",
+      "./images/productos-reales/XL-104/02-R024.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-105",
+    "kind": "garment",
+    "inventory_code": "6094",
+    "web_code": null,
+    "name": "Vestido de gala de lentejuelas rosa",
+    "category": "Gala",
+    "price_cents": 46900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-105/01-R017.jpeg",
+      "./images/productos-reales/XL-105/02-R021.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-106",
+    "kind": "garment",
+    "inventory_code": "8199",
+    "web_code": null,
+    "name": "Vestido de gala negro con detalles plateados",
+    "category": "Gala",
+    "price_cents": 42900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-106/01-R134.jpeg",
+      "./images/productos-reales/XL-106/02-R136.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-107",
+    "kind": "garment",
+    "inventory_code": "9017",
+    "web_code": null,
+    "name": "Vestido largo plomo de tull con detalles de flores",
+    "category": "Gala",
+    "price_cents": 43900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-107/01-R112.jpeg",
+      "./images/productos-reales/XL-107/02-R116.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-108",
+    "kind": "garment",
+    "inventory_code": "8849",
+    "web_code": null,
+    "name": "Vestido de gala de lentejuelas · modelo estampado",
+    "category": "Gala",
+    "price_cents": 44900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-108/01-R138.jpeg",
+      "./images/productos-reales/XL-108/02-R139.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-110",
+    "kind": "garment",
+    "inventory_code": "7895",
+    "web_code": null,
+    "name": "Vestido largo de gala blanco con rayas moradas y morado y de cap",
+    "category": "Gala",
+    "price_cents": 57900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-110/02-R111.jpeg",
+      "./images/productos-reales/XL-110/01-R110.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-111",
+    "kind": "garment",
+    "inventory_code": "6448",
+    "web_code": null,
+    "name": "Vestido largo crema de perlas y pedrería plateadas",
+    "category": "Gala",
+    "price_cents": 66900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-111/02-R119.jpeg",
+      "./images/productos-reales/XL-111/01-R118.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-112",
+    "kind": "garment",
+    "inventory_code": "5076",
+    "web_code": null,
+    "name": "Vestido largo de gala dorado con rayas doradas y blanco",
+    "category": "Gala",
+    "price_cents": 53900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-112/01-R117.jpeg",
+      "./images/productos-reales/XL-112/02-R120.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-113",
+    "kind": "garment",
+    "inventory_code": "7365",
+    "web_code": null,
+    "name": "Vestido largo verde limón",
+    "category": "Largos",
+    "price_cents": 59900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-113/01-R036.jpeg",
+      "./images/productos-reales/XL-113/02-R037.jpeg",
+      "./images/productos-reales/XL-113/03-R041.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-114",
+    "kind": "garment",
+    "inventory_code": "9734",
+    "web_code": null,
+    "name": "Vestido negro largo de perlas con detalles",
+    "category": "Cortos",
+    "price_cents": 31900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-114/01-R053.jpeg",
+      "./images/productos-reales/XL-114/02-R054.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-115",
+    "kind": "garment",
+    "inventory_code": "8872",
+    "web_code": null,
+    "name": "Conjunto Bandage",
+    "category": "Bandage",
+    "price_cents": 34900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-115/01-R108.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-117",
+    "kind": "garment",
+    "inventory_code": "2062",
+    "web_code": "2062",
+    "name": "Vestido elegante estraple negro con plateado",
+    "category": "Cortos con brillo",
+    "price_cents": 37900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-117/03-propietario-frente.png",
+      "./images/productos-reales/XL-117/04-propietario-espalda.png",
+      "./images/productos-reales/XL-117/01-R022.jpeg",
+      "./images/productos-reales/XL-117/02-WA2062-espalda.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-118",
+    "kind": "garment",
+    "inventory_code": "8944",
+    "web_code": null,
+    "name": "Vestido negro asimétrico con lentejuelas",
+    "category": "Cortos con brillo",
+    "price_cents": 36900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-118/01-R007.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-119",
+    "kind": "garment",
+    "inventory_code": "9431",
+    "web_code": null,
+    "name": "Vestido corto escotado",
+    "category": "Cortos con brillo",
+    "price_cents": 23900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-119/01-R004.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-120",
+    "kind": "garment",
+    "inventory_code": "6213",
+    "web_code": null,
+    "name": "Vestido corto dorado con negro",
+    "category": "Cortos con brillo",
+    "price_cents": 24900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-120/01-R003.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-121",
+    "kind": "garment",
+    "inventory_code": "5537",
+    "web_code": null,
+    "name": "Vestido corto negro de tiras",
+    "category": "Cortos con brillo",
+    "price_cents": 7900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-121/01-R001.jpeg",
+      "./images/productos-reales/XL-121/WA-Brillos-B42-1.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-122",
+    "kind": "garment",
+    "inventory_code": "7833",
+    "web_code": null,
+    "name": "Vestido corto negro",
+    "category": "Cortos con brillo",
+    "price_cents": 21900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-122/01-R012.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-123",
+    "kind": "garment",
+    "inventory_code": "6247",
+    "web_code": null,
+    "name": "Vestido corto negro con plateado",
+    "category": "Cortos con brillo",
+    "price_cents": 44900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-123/01-R008.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-124",
+    "kind": "garment",
+    "inventory_code": "7238",
+    "web_code": null,
+    "name": "Vestido Bandage corto negro con aplicaciones plateadas",
+    "category": "Bandage",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-124/01-R088.jpeg",
+      "./images/productos-reales/XL-124/02-R089.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-125",
+    "kind": "garment",
+    "inventory_code": "7562",
+    "web_code": null,
+    "name": "Vestido crema de encaje y tull asimétrico",
+    "category": "Liquidación",
+    "price_cents": 19450,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-125/01-R109.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-126",
+    "kind": "garment",
+    "inventory_code": "5616",
+    "web_code": null,
+    "name": "Vestido Bandage Negro/Blanco",
+    "category": "Bandage",
+    "price_cents": 44900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-126/01-R146.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-127",
+    "kind": "garment",
+    "inventory_code": "5849",
+    "web_code": null,
+    "name": "Vestido vino strapless de tirantes con copas de pedrería",
+    "category": "Cortos con brillo",
+    "price_cents": 54900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-127/01-R032.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-129",
+    "kind": "garment",
+    "inventory_code": "7038",
+    "web_code": null,
+    "name": "Vestido Bandage dorado de flecos",
+    "category": "Bandage",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-129/01-R143.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-130",
+    "kind": "garment",
+    "inventory_code": "5117",
+    "web_code": null,
+    "name": "Vestido corto plomo con detalle de lentejuelas y pliegue",
+    "category": "Cortos",
+    "price_cents": 31900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-130/01-R080.jpeg",
+      "./images/productos-reales/XL-130/02-R081.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-131",
+    "kind": "garment",
+    "inventory_code": "9770",
+    "web_code": null,
+    "name": "Vestido drapeado azul asimétrico",
+    "category": "Cortos",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-131/01-R009.jpeg",
+      "./images/productos-reales/XL-131/02-R158.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-054",
+    "kind": "garment",
+    "inventory_code": "6997",
+    "web_code": null,
+    "name": "Vestido corto de diamantes de imitación plateadas",
+    "category": "Cortos con brillo",
+    "price_cents": 34900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-054/01-R135.png",
+      "./images/productos-reales/XL-054/02-R131.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-132",
+    "kind": "garment",
+    "inventory_code": "5491",
+    "web_code": null,
+    "name": "Vestido corto de lentejuelas con detalles de perlas",
+    "category": "Cortos con brillo",
+    "price_cents": 41900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-132/01-R020.jpeg",
+      "./images/productos-reales/XL-132/WA-Brillos-B41-2.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-134",
+    "kind": "garment",
+    "inventory_code": "9682",
+    "web_code": null,
+    "name": "Vestido de pedrería negro con plumas",
+    "category": "Cortos con brillo",
+    "price_cents": 46900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-134/01-R061.jpeg",
+      "./images/productos-reales/XL-134/02-R063.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-135",
+    "kind": "garment",
+    "inventory_code": "5981",
+    "web_code": null,
+    "name": "Vestido corto guinda de perlas",
+    "category": "Cortos con brillo",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-135/01-R067.jpeg",
+      "./images/productos-reales/XL-135/WA-Brillos-B36-2.png",
+      "./images/productos-reales/XL-135/WA-Brillos-B36-1.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-136",
+    "kind": "garment",
+    "inventory_code": "8405",
+    "web_code": null,
+    "name": "Vestido largo de gala verde agua de lentejuelas",
+    "category": "Gala",
+    "price_cents": 64900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-136/01-N001.jpeg",
+      "./images/productos-reales/XL-136/02-N002.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-137",
+    "kind": "garment",
+    "inventory_code": "9425",
+    "web_code": null,
+    "name": "Vestido sirena palo rosa de lentejuelas",
+    "category": "Gala",
+    "price_cents": 56900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-137/01-N004.jpeg",
+      "./images/productos-reales/XL-137/02-N005.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-138",
+    "kind": "garment",
+    "inventory_code": "8152",
+    "web_code": null,
+    "name": "Vestido palo rosa gasa y satín",
+    "category": "Gala",
+    "price_cents": 64900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-138/01-N006.jpeg",
+      "./images/productos-reales/XL-138/02-N007.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-139",
+    "kind": "garment",
+    "inventory_code": "7651",
+    "web_code": null,
+    "name": "Vestido largo azul acero",
+    "category": "Gala",
+    "price_cents": 69900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-139/01-N008.jpeg",
+      "./images/productos-reales/XL-139/02-N010.jpeg",
+      "./images/productos-reales/XL-139/03-N009.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-140",
+    "kind": "garment",
+    "inventory_code": "8084",
+    "web_code": null,
+    "name": "Vestido vino strapless de tirantes con copas de pedrería",
+    "category": "Gala",
+    "price_cents": 54900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-140/01-N011.jpeg",
+      "./images/productos-reales/XL-140/02-N012.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-141",
+    "kind": "garment",
+    "inventory_code": "7333",
+    "web_code": null,
+    "name": "Vestido largo azul",
+    "category": "Gala",
+    "price_cents": 34900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-141/01-N013.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-142",
+    "kind": "garment",
+    "inventory_code": "9672",
+    "web_code": null,
+    "name": "Vestido largo de gala rojo de malla con lentejuelas",
+    "category": "Gala",
+    "price_cents": 71900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-142/01-N014.jpeg",
+      "./images/productos-reales/XL-142/02-N015.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-143",
+    "kind": "garment",
+    "inventory_code": "6421",
+    "web_code": null,
+    "name": "Vestido Bandage blanco y crema de perlas",
+    "category": "Bandage",
+    "price_cents": 54900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-143/01-N017.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-145",
+    "kind": "garment",
+    "inventory_code": "6974",
+    "web_code": null,
+    "name": "Bandage Dress negro con pedrería",
+    "category": "Bandage",
+    "price_cents": 34900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-145/01-N022.jpeg",
+      "./images/productos-reales/XL-145/02-N023.jpeg",
+      "./images/productos-reales/XL-145/03-N024.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-146",
+    "kind": "garment",
+    "inventory_code": "5525",
+    "web_code": null,
+    "name": "Bandage Dress de colores",
+    "category": "Bandage",
+    "price_cents": 39900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-146/01-N025.jpeg",
+      "./images/productos-reales/XL-146/02-N026.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-148",
+    "kind": "garment",
+    "inventory_code": "8765",
+    "web_code": null,
+    "name": "Vestido Bandage Asimétrico",
+    "category": "Bandage",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-148/01-N028.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-167",
+    "kind": "garment",
+    "inventory_code": "8709",
+    "web_code": null,
+    "name": "Vestido corto dorado con negro de mangas negras",
+    "category": "Cortos con brillo",
+    "price_cents": 34900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-167/01-N013.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-150",
+    "kind": "garment",
+    "inventory_code": "9782",
+    "web_code": null,
+    "name": "Vestido corto azul de lentejuelas y flecos",
+    "category": "Cortos con brillo",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-150/01-N004.jpeg",
+      "./images/productos-reales/XL-150/02-N005.jpeg",
+      "./images/productos-reales/XL-150/WA-Brillos-B25-3.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-153",
+    "kind": "garment",
+    "inventory_code": "1822",
+    "web_code": "1822",
+    "name": "Vestido corto blanco con dorado de lentejuelas",
+    "category": "Cortos con brillo",
+    "price_cents": 36900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-153/01-N011.jpeg",
+      "./images/productos-reales/XL-153/02-N012.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-155",
+    "kind": "garment",
+    "inventory_code": "174",
+    "web_code": "174",
+    "name": "Vestido corto negro con plateado · geométrico",
+    "category": "Liquidación",
+    "price_cents": 7560,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-155/01-N022.jpeg",
+      "./images/productos-reales/XL-155/02-N023.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-149",
+    "kind": "garment",
+    "inventory_code": "7873",
+    "web_code": null,
+    "name": "Vestido corto blanco de lentejuelas tornasoladas",
+    "category": "Cortos con brillo",
+    "price_cents": 34900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-149/01-N001.jpeg",
+      "./images/productos-reales/XL-149/02-N002.jpeg",
+      "./images/productos-reales/XL-149/WA-Brillos-B16-2.png",
+      "./images/productos-reales/XL-149/WA-Brillos-B16-3.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-151",
+    "kind": "garment",
+    "inventory_code": "6944",
+    "web_code": null,
+    "name": "Vestido de lentejuelas palo rosa de transparencias",
+    "category": "Cortos con brillo",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-151/01-N006.jpeg",
+      "./images/productos-reales/XL-151/02-N007.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-152",
+    "kind": "garment",
+    "inventory_code": "6423",
+    "web_code": null,
+    "name": "Vestido corto rojo de pedreria",
+    "category": "Cortos con brillo",
+    "price_cents": 32900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-152/01-N008.jpeg",
+      "./images/productos-reales/XL-152/02-N009.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-154",
+    "kind": "garment",
+    "inventory_code": "7549",
+    "web_code": null,
+    "name": "Vestido largo de lentejuelas con diamantes",
+    "category": "Cortos con brillo",
+    "price_cents": 34900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-154/01-N018.jpeg",
+      "./images/productos-reales/XL-154/02-N019.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-156",
+    "kind": "garment",
+    "inventory_code": "1690",
+    "web_code": "1690",
+    "name": "VESTIDO CORTO",
+    "category": "Cortos con brillo",
+    "price_cents": 39900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-156/03-propietario-1690-frente.png",
+      "./images/productos-reales/XL-156/04-propietario-1690-otra-pose.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-157",
+    "kind": "garment",
+    "inventory_code": "5706",
+    "web_code": null,
+    "name": "Vestido corto de tirantes",
+    "category": "Cortos con brillo",
+    "price_cents": 36900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-157/01-N027.jpeg",
+      "./images/productos-reales/XL-157/02-N028.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-158",
+    "kind": "garment",
+    "inventory_code": "5797",
+    "web_code": null,
+    "name": "Vestido largo de gala de lentejuelas rojo brillantes",
+    "category": "Gala",
+    "price_cents": 64900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-158/01-N030.jpeg",
+      "./images/productos-reales/XL-158/02-N049.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-159",
+    "kind": "garment",
+    "inventory_code": "1998",
+    "web_code": "1998",
+    "name": "Vestido de gala largo negro con detalles en cuello y mangas",
+    "category": "Gala",
+    "price_cents": 44900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-159/01-N032.jpeg",
+      "./images/productos-reales/XL-159/02-N033.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-160",
+    "kind": "garment",
+    "inventory_code": "9371",
+    "web_code": null,
+    "name": "Vestido de gala de lentejuelas color gold",
+    "category": "Gala",
+    "price_cents": 54900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-160/01-N035.jpeg",
+      "./images/productos-reales/XL-160/02-N036.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-161",
+    "kind": "garment",
+    "inventory_code": "9116",
+    "web_code": null,
+    "name": "Vestido largo de gala color azul de lentejuelas",
+    "category": "Gala",
+    "price_cents": 56900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-161/01-N038.jpeg",
+      "./images/productos-reales/XL-161/02-N037.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-162",
+    "kind": "garment",
+    "inventory_code": "5142",
+    "web_code": null,
+    "name": "Vestido sirena color rojo estraple de perlas",
+    "category": "Gala",
+    "price_cents": 54900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-162/01-N039.jpeg",
+      "./images/productos-reales/XL-162/02-N040.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-163",
+    "kind": "garment",
+    "inventory_code": "482",
+    "web_code": "482",
+    "name": "Vestido sirena largo color rojo con Bruselas",
+    "category": "Gala",
+    "price_cents": 44900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-163/01-N041.jpeg",
+      "./images/productos-reales/XL-163/02-N042.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-164",
+    "kind": "garment",
+    "inventory_code": "9078",
+    "web_code": null,
+    "name": "Vestido largo de gala blanco con un hombro de lentejuelas",
+    "category": "Gala",
+    "price_cents": 64900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-164/01-N043.jpeg",
+      "./images/productos-reales/XL-164/02-N044.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-165",
+    "kind": "garment",
+    "inventory_code": "5857",
+    "web_code": null,
+    "name": "Vestido largo palo rosa",
+    "category": "Gala",
+    "price_cents": 69900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-165/01-N047.jpeg",
+      "./images/productos-reales/XL-165/02-N048.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-166",
+    "kind": "garment",
+    "inventory_code": "6282",
+    "web_code": null,
+    "name": "Vestido de lentejuelas corto rojo",
+    "category": "Cortos con brillo",
+    "price_cents": 28900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-166/01-N010.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-168",
+    "kind": "garment",
+    "inventory_code": "9221",
+    "web_code": null,
+    "name": "Vestido corto champagne de lentejuelas con cuello alto",
+    "category": "Cortos con brillo",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-168/01-N015.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-170",
+    "kind": "garment",
+    "inventory_code": "923",
+    "web_code": "923",
+    "name": "Vestido corto de lentejuelas verde",
+    "category": "Cortos con brillo",
+    "price_cents": 36900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-170/01-N017.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-171",
+    "kind": "garment",
+    "inventory_code": "9289",
+    "web_code": null,
+    "name": "Vestido Corto Verde de Pedrería Plateadas y de Perlas",
+    "category": "Cortos con brillo",
+    "price_cents": 39900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-171/01-N020.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-172",
+    "kind": "garment",
+    "inventory_code": "9865",
+    "web_code": null,
+    "name": "Vestido corto negro con mangas plateadas",
+    "category": "Liquidación",
+    "price_cents": 11950,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-172/01-N021.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-174",
+    "kind": "garment",
+    "inventory_code": "7807",
+    "web_code": null,
+    "name": "Vestido largo de mangas largas con hebilla",
+    "category": "Liquidación",
+    "price_cents": 7780,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-174/01-N031.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-175",
+    "kind": "garment",
+    "inventory_code": "5959",
+    "web_code": null,
+    "name": "Vestido de gala de lentejuelas · plomo de tirantes",
+    "category": "Gala",
+    "price_cents": 52900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-175/01-N034.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-176",
+    "kind": "garment",
+    "inventory_code": "8641",
+    "web_code": null,
+    "name": "Vestido estilo novia blanco con pedrería plateadas y verde esmeralda",
+    "category": "Gala",
+    "price_cents": 84900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-176/01-N045.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-177",
+    "kind": "garment",
+    "inventory_code": "1456",
+    "web_code": "1456",
+    "name": "Vestido de largo gala nude con aplicaciones",
+    "category": "Gala",
+    "price_cents": 64900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-177/01-N046.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-178",
+    "kind": "garment",
+    "inventory_code": "6947",
+    "web_code": null,
+    "name": "Vestido de gala color verde asimétrico con una rosa",
+    "category": "Gala",
+    "price_cents": 64900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-178/01-N050.jpeg"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-179",
+    "kind": "garment",
+    "inventory_code": "182",
+    "web_code": "182",
+    "name": "Vestido corto azul",
+    "category": "Cortos con brillo",
+    "price_cents": 32900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-179/01-WA182-frente.png",
+      "./images/productos-reales/XL-179/02-WA182-espalda.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-181",
+    "kind": "garment",
+    "inventory_code": "1537",
+    "web_code": "1537",
+    "name": "Vestido corto con volantes de cuello redondo",
+    "category": "Liquidación",
+    "price_cents": 11560,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-181/01-WA1537-frente.png",
+      "./images/productos-reales/XL-181/02-WA1537-espalda.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-182",
+    "kind": "garment",
+    "inventory_code": "6382",
+    "web_code": null,
+    "name": "Vestido Bandage rojo corto de pedrería plateada",
+    "category": "Bandage",
+    "price_cents": 37900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-182/01-WA-rojo379-frente.png",
+      "./images/productos-reales/XL-182/02-WA-rojo379-espalda.png",
+      "./images/productos-reales/XL-182/03-WA-rojo379-frente-tres-cuartos.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-183",
+    "kind": "garment",
+    "inventory_code": "2008",
+    "web_code": "2008",
+    "name": "Vestido corto azul pedrería y strass",
+    "category": "Cortos con brillo",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-183/01-WA2008-frente.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-184",
+    "kind": "garment",
+    "inventory_code": "1965",
+    "web_code": "1965",
+    "name": "Vestido dorado corto asimétrico de flecos",
+    "category": "Cortos con brillo",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-184/01-WA1965-frente.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-185",
+    "kind": "garment",
+    "inventory_code": "1758",
+    "web_code": "1758",
+    "name": "Vestido corto licrado azul",
+    "category": "Liquidación",
+    "price_cents": 7000,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-185/01-WA-Cortos-F04-1.png",
+      "./images/productos-reales/XL-185/02-WA-Cortos-F04-3.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-186",
+    "kind": "garment",
+    "inventory_code": "1888",
+    "web_code": "1888",
+    "name": "Vestido lila en rib",
+    "category": "Cortos",
+    "price_cents": 28900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-186/01-WA-Cortos-F05-1.png",
+      "./images/productos-reales/XL-186/02-WA-Cortos-F05-8.png",
+      "./images/productos-reales/XL-186/03-WA-Cortos-F05-6.png",
+      "./images/productos-reales/XL-186/04-WA-Cortos-F05-7.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-188",
+    "kind": "garment",
+    "inventory_code": "7466",
+    "web_code": null,
+    "name": "Vestido corto verde agua con tirantes",
+    "category": "Cortos",
+    "price_cents": 29900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-188/01-WA-Cortos-F08-1.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-189",
+    "kind": "garment",
+    "inventory_code": "9746",
+    "web_code": null,
+    "name": "Vestido corto blanco con capa",
+    "category": "Cortos",
+    "price_cents": 23900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-189/01-WA-Cortos-F11-1.png",
+      "./images/productos-reales/XL-189/02-WA-Cortos-F11-2.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-190",
+    "kind": "garment",
+    "inventory_code": "6580",
+    "web_code": null,
+    "name": "Vestido corto azul con cinturón de Aplicaciones plateado",
+    "category": "Cortos",
+    "price_cents": 36900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-190/01-WA-Cortos-F14-1.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-191",
+    "kind": "garment",
+    "inventory_code": "8756",
+    "web_code": null,
+    "name": "Vestido largo verde con estampado de rosas verdes",
+    "category": "Cortos",
+    "price_cents": 22900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-191/01-WA-Cortos-F19-1.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-192",
+    "kind": "garment",
+    "inventory_code": "9045",
+    "web_code": null,
+    "name": "Vestido corto drapeado con perlas",
+    "category": "Cortos",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-192/01-WA-Cortos-F21-1.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-193",
+    "kind": "garment",
+    "inventory_code": "5902",
+    "web_code": null,
+    "name": "Vestido azul con perlas blancas",
+    "category": "Cortos",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-193/01-WA-Cortos-F26-1.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-194",
+    "kind": "garment",
+    "inventory_code": "9337",
+    "web_code": null,
+    "name": "Vestido corto negro con aplicaciones plateadas",
+    "category": "Cortos",
+    "price_cents": 28900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-194/01-WA-Cortos-F29-1.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-195",
+    "kind": "garment",
+    "inventory_code": "9956",
+    "web_code": null,
+    "name": "Vestido corto drapeado de perlas",
+    "category": "Cortos",
+    "price_cents": 31900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-195/01-WA-Cortos-F31-1.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-187",
+    "kind": "garment",
+    "inventory_code": "1914",
+    "web_code": "1914",
+    "name": "Vestido blanco mini elegante con perlas",
+    "category": "Cortos",
+    "price_cents": 32900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-187/04-foto-1-20261022.png",
+      "./images/productos-reales/XL-187/05-foto-2-20261022.png",
+      "./images/productos-reales/XL-187/06-foto-3-20261022.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-196",
+    "kind": "garment",
+    "inventory_code": "1512",
+    "web_code": "1512",
+    "name": "Vestido largo de gala morado con lentejuelas",
+    "category": "Gala",
+    "price_cents": 64900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-196/03-frente-20261022.png",
+      "./images/productos-reales/XL-196/04-espalda-20261022.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-197",
+    "kind": "garment",
+    "inventory_code": "1842",
+    "web_code": "1842",
+    "name": "Vestido estampado floreado",
+    "category": "Largos",
+    "price_cents": 62900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-197/01-frente.png",
+      "./images/productos-reales/XL-197/02-angulo.png",
+      "./images/productos-reales/XL-197/03-lateral.png",
+      "./images/productos-reales/XL-197/04-espalda.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-198",
+    "kind": "garment",
+    "inventory_code": "8732",
+    "web_code": null,
+    "name": "Vestido largo blanco con estampado flores",
+    "category": "Liquidación",
+    "price_cents": 13450,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-198/01-frente.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-199",
+    "kind": "garment",
+    "inventory_code": "2022",
+    "web_code": "2022",
+    "name": "Vestido rojo estraple con detalles",
+    "category": "Largos",
+    "price_cents": 33900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-199/01-frente.png",
+      "./images/productos-reales/XL-199/02-espalda.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-200",
+    "kind": "garment",
+    "inventory_code": "1806",
+    "web_code": "1806",
+    "name": "Bralette negro con pedrería de colores",
+    "category": "Bandage",
+    "price_cents": 18900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-200/01-frente.png",
+      "./images/productos-reales/XL-200/02-espalda.png",
+      "./images/productos-reales/XL-200/03-detalle.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-202",
+    "kind": "garment",
+    "inventory_code": "5238",
+    "web_code": null,
+    "name": "Vestidos largo estampado geométrico (Verde y Nude)",
+    "category": "Liquidación",
+    "price_cents": 3780,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-202/01-frente.png",
+      "./images/productos-reales/XL-202/02-detalle.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-203",
+    "kind": "garment",
+    "inventory_code": "1440",
+    "web_code": "1440",
+    "name": "Vestido romano largo floreado",
+    "category": "Largos",
+    "price_cents": 43900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-203/01-frente.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-204",
+    "kind": "garment",
+    "inventory_code": "1839",
+    "web_code": "1839",
+    "name": "Vestido largo floreado de tirantes",
+    "category": "Largos",
+    "price_cents": 49900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-204/01-frente.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-205",
+    "kind": "garment",
+    "inventory_code": "1927",
+    "web_code": "1927",
+    "name": "Vestido largo anaranjado de mangas largas de rosas",
+    "category": "Largos",
+    "price_cents": 36900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-205/01-frente.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-206",
+    "kind": "garment",
+    "inventory_code": "1865",
+    "web_code": "1865",
+    "name": "Vestido largo animal prient",
+    "category": "Largos",
+    "price_cents": 59900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-206/01-frente.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-207",
+    "kind": "garment",
+    "inventory_code": "5716",
+    "web_code": null,
+    "name": "Vestido largo Bandage color Rojo",
+    "category": "Largos",
+    "price_cents": 54900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-207/01-frente.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-208",
+    "kind": "garment",
+    "inventory_code": "5704",
+    "web_code": null,
+    "name": "Vestido largo floreado",
+    "category": "Largos",
+    "price_cents": 44900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-208/01-frente.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-209",
+    "kind": "garment",
+    "inventory_code": "2041",
+    "web_code": "2041",
+    "name": "Vestido estampado multicolor",
+    "category": "Largos",
+    "price_cents": 28900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-209/01-frente.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-211",
+    "kind": "garment",
+    "inventory_code": "2044",
+    "web_code": "2044",
+    "name": "Vestido floreado multicolor",
+    "category": "Largos",
+    "price_cents": 34900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-211/01-frente.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-212",
+    "kind": "garment",
+    "inventory_code": "5628",
+    "web_code": null,
+    "name": "Vestido corte A animal prient",
+    "category": "Largos",
+    "price_cents": 34900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-212/01-frente.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-213",
+    "kind": "garment",
+    "inventory_code": "2073",
+    "web_code": "2073",
+    "name": "vestido largo de rayas cremas con negro",
+    "category": "Largos",
+    "price_cents": 27900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-213/01-frente.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-214",
+    "kind": "garment",
+    "inventory_code": "2083",
+    "web_code": "2083",
+    "name": "Vestido rosado largo estampado de flores",
+    "category": "Largos",
+    "price_cents": 54900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-214/01-frente.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-215",
+    "kind": "garment",
+    "inventory_code": "1733",
+    "web_code": "1733",
+    "name": "Falda Bandage Dress",
+    "category": "Bandage",
+    "price_cents": 18900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-215/01-frente.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-216",
+    "kind": "garment",
+    "inventory_code": "2074",
+    "web_code": "2074",
+    "name": "Vestido Bandage Negro/Amarillo",
+    "category": "Bandage",
+    "price_cents": 44900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-216/01-frente.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-217",
+    "kind": "garment",
+    "inventory_code": "7448",
+    "web_code": null,
+    "name": "Blusa cola de pato asimétrico blanco con negro",
+    "category": "Largos",
+    "price_cents": 23900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-217/01-frente.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-219",
+    "kind": "garment",
+    "inventory_code": "1024",
+    "web_code": "1024",
+    "name": "Vestido negro brillante",
+    "category": "Gala",
+    "price_cents": 38900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-219/01-frente.png",
+      "./images/productos-reales/XL-219/02-espalda.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-220",
+    "kind": "garment",
+    "inventory_code": "8089",
+    "web_code": null,
+    "name": "Vestido Bandage Crema de perlas",
+    "category": "Bandage",
+    "price_cents": 58900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-220/01-frente.png",
+      "./images/productos-reales/XL-220/02-espalda.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-221",
+    "kind": "garment",
+    "inventory_code": "7628",
+    "web_code": null,
+    "name": "Vestido corto verde",
+    "category": "Cortos",
+    "price_cents": 34900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-221/01-frente.png",
+      "./images/productos-reales/XL-221/02-espalda.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-222",
+    "kind": "garment",
+    "inventory_code": "5904",
+    "web_code": null,
+    "name": "Vestido de sirena con cuello redondo con manga larga de perlas",
+    "category": "Gala",
+    "price_cents": 36900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-222/01-frente.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-223",
+    "kind": "garment",
+    "inventory_code": "7923",
+    "web_code": null,
+    "name": "Vestido largo gala en cuello V con detalles plateadas y mangas largas de gasa",
+    "category": "Largos",
+    "price_cents": 52900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-223/01-frente.png",
+      "./images/productos-reales/XL-223/02-espalda.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-224",
+    "kind": "garment",
+    "inventory_code": "5859",
+    "web_code": null,
+    "name": "Vestido largo corte semi sirena con capa de estampado plateado",
+    "category": "Largos",
+    "price_cents": 43900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-224/01-frente.png",
+      "./images/productos-reales/XL-224/02-espalda.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-225",
+    "kind": "garment",
+    "inventory_code": "8766",
+    "web_code": null,
+    "name": "Vestido largo Color Borgoña con capa de flores",
+    "category": "Largos",
+    "price_cents": 46900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-225/01-frente.png",
+      "./images/productos-reales/XL-225/02-espalda.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-226",
+    "kind": "garment",
+    "inventory_code": "9922",
+    "web_code": null,
+    "name": "Vestido largo verde estampado flores de gasa",
+    "category": "Largos",
+    "price_cents": 42900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-226/01-frente.png",
+      "./images/productos-reales/XL-226/02-espalda.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-227",
+    "kind": "garment",
+    "inventory_code": "6598",
+    "web_code": null,
+    "name": "Vestido largo borgoña con detalle dorado",
+    "category": "Largos",
+    "price_cents": 48900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-227/01-frente.png",
+      "./images/productos-reales/XL-227/02-espalda.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-228",
+    "kind": "garment",
+    "inventory_code": "6753",
+    "web_code": null,
+    "name": "Vestido largo negro con detalles de lentejuelas plateadas",
+    "category": "Gala",
+    "price_cents": 36900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-228/01-frente.png",
+      "./images/productos-reales/XL-228/02-espalda.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-229",
+    "kind": "garment",
+    "inventory_code": "5023",
+    "web_code": null,
+    "name": "Vestido Midi largo dorado Transparente",
+    "category": "Cortos con brillo",
+    "price_cents": 26900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-229/01-frente.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-230",
+    "kind": "garment",
+    "inventory_code": "8547",
+    "web_code": null,
+    "name": "Vestido largo azul de gala de lentejuelas",
+    "category": "Gala",
+    "price_cents": 54900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-230/01-frente.png",
+      "./images/productos-reales/XL-230/02-espalda.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-231",
+    "kind": "garment",
+    "inventory_code": "5074",
+    "web_code": null,
+    "name": "Vestido largo crema de lentejuelas plateadas con capa",
+    "category": "Gala",
+    "price_cents": 56900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-231/01-frente.png",
+      "./images/productos-reales/XL-231/02-espalda.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "XL-232",
+    "kind": "garment",
+    "inventory_code": "5336",
+    "web_code": null,
+    "name": "Vestido largo de azul de pedrería plateadas con mangas largas",
+    "category": "Gala",
+    "price_cents": 64900,
+    "currency": "PEN",
+    "source_images": [
+      "./images/productos-reales/XL-232/01-frente.png",
+      "./images/productos-reales/XL-232/02-espalda.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1088",
+    "kind": "accessory",
+    "inventory_code": "1088",
+    "web_code": "1088",
+    "name": "Pendientes largos con diseño de diamante de imitación",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1088-pendientes-largos-diseno-diamante-imitacion/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1092",
+    "kind": "accessory",
+    "inventory_code": "1092",
+    "web_code": "1092",
+    "name": "Pendientes Plateados",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1092-pendientes-plateados/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1095",
+    "kind": "accessory",
+    "inventory_code": "1095",
+    "web_code": "1095",
+    "name": "Pendientes geométricos grabados con flor y pajaritos",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1095-pendientes-geometricos-flor-pajaritos/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1097",
+    "kind": "accessory",
+    "inventory_code": "1097",
+    "web_code": "1097",
+    "name": "Pendientes con diamantes y diseño de flecos",
+    "category": "Accesorios",
+    "price_cents": 7900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1097-pendientes-diamantes-diseno-flecos/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1103",
+    "kind": "accessory",
+    "inventory_code": "1103",
+    "web_code": "1103",
+    "name": "Pendientes botón con diseño de flor",
+    "category": "Accesorios",
+    "price_cents": 3900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1103-pendientes-boton-diseno-flor/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1106",
+    "kind": "accessory",
+    "inventory_code": "1106",
+    "web_code": "1106",
+    "name": "Pendientes chaqueta con diamantes de imitación con diseño de flecos",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1106-pendientes-chaqueta-diamantes-flecos/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1109",
+    "kind": "accessory",
+    "inventory_code": "1109",
+    "web_code": "1109",
+    "name": "Pendientes Multicolor",
+    "category": "Accesorios",
+    "price_cents": 6900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1109-pendientes-multicolor/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1110",
+    "kind": "accessory",
+    "inventory_code": "1110",
+    "web_code": "1110",
+    "name": "Pendientes Largos Geométricos",
+    "category": "Accesorios",
+    "price_cents": 7900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1110-pendientes-largos-geometricos/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1111",
+    "kind": "accessory",
+    "inventory_code": "1111",
+    "web_code": "1111",
+    "name": "Pendientes largos geométricos",
+    "category": "Accesorios",
+    "price_cents": 5900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1111-pendientes-largos-geometricos/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1112",
+    "kind": "accessory",
+    "inventory_code": "1112",
+    "web_code": "1112",
+    "name": "Pendientes Largos Irregular",
+    "category": "Accesorios",
+    "price_cents": 5900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1112-pendientes-largos-irregular/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1114",
+    "kind": "accessory",
+    "inventory_code": "1114",
+    "web_code": "1114",
+    "name": "Pendientes largos dorado con rojo",
+    "category": "Accesorios",
+    "price_cents": 6900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1114-pendientes-largos-dorado-rojo/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1189",
+    "kind": "accessory",
+    "inventory_code": "1189",
+    "web_code": "1189",
+    "name": "Pendientes con estampado geométricos",
+    "category": "Accesorios",
+    "price_cents": 5900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1189-pendientes-estampado-geometricos/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1191",
+    "kind": "accessory",
+    "inventory_code": "1191",
+    "web_code": "1191",
+    "name": "Pendientes de gota de agua con abertura",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1191-pendientes-gota-agua-abertura/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1193",
+    "kind": "accessory",
+    "inventory_code": "1193",
+    "web_code": "1193",
+    "name": "Pendientes con diseño de diamantes de imitacion",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1193-pendientes-diseno-diamantes-imitacion/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1197",
+    "kind": "accessory",
+    "inventory_code": "1197",
+    "web_code": "1197",
+    "name": "Pendientes de tachuela zirconia cúbica",
+    "category": "Accesorios",
+    "price_cents": 4900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1197-pendientes-tachuela-zirconia-cubica/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1200",
+    "kind": "accessory",
+    "inventory_code": "1200",
+    "web_code": "1200",
+    "name": "Pendientes rosados con diseño de diamantes",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1200-pendientes-rosados-diseno-diamantes/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1201",
+    "kind": "accessory",
+    "inventory_code": "1201",
+    "web_code": "1201",
+    "name": "Pendientes gota de agua con diseño de diamantes con abertura",
+    "category": "Accesorios",
+    "price_cents": 7900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1201-pendientes-gota-agua-diamantes-abertura/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1204",
+    "kind": "accessory",
+    "inventory_code": "1204",
+    "web_code": "1204",
+    "name": "Pendientes con gota de agua con abertura",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1204-pendientes-gota-agua-abertura/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1206",
+    "kind": "accessory",
+    "inventory_code": "1206",
+    "web_code": "1206",
+    "name": "Pendientes largos con textura y diseño de metal",
+    "category": "Accesorios",
+    "price_cents": 6900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1206-pendientes-largos-textura-metal/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1207",
+    "kind": "accessory",
+    "inventory_code": "1207",
+    "web_code": "1207",
+    "name": "Pendientes esfericos dorados con brillo tornasol",
+    "category": "Accesorios",
+    "price_cents": 5000,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1207-pendientes-esfericos-dorados-brillo-tornasol/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1210",
+    "kind": "accessory",
+    "inventory_code": "1210",
+    "web_code": "1210",
+    "name": "Pendientes Glamour",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1210-pendientes-glamour/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1212",
+    "kind": "accessory",
+    "inventory_code": "1212",
+    "web_code": "1212",
+    "name": "Pendientes largos con diamantes de imitación con fleco",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1212-pendientes-largos-diamantes-fleco/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1219",
+    "kind": "accessory",
+    "inventory_code": "1219",
+    "web_code": "1219",
+    "name": "Pendientes largos con perla y diseño de diamantes de imitación",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1219-pendientes-largos-perla-diamantes/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1221",
+    "kind": "accessory",
+    "inventory_code": "1221",
+    "web_code": "1221",
+    "name": "Pendientes geométricos dorados",
+    "category": "Accesorios",
+    "price_cents": 6900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1221-pendientes-geometricos-dorados/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1222",
+    "kind": "accessory",
+    "inventory_code": "1222",
+    "web_code": "1222",
+    "name": "Pendientes Bohemio",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1222-pendientes-bohemio/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1224",
+    "kind": "accessory",
+    "inventory_code": "1224",
+    "web_code": "1224",
+    "name": "Pendientes de aro abierto con diseño de diamantes y de perlas",
+    "category": "Accesorios",
+    "price_cents": 6900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1224-pendientes-aro-abierto-diamantes-perlas/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:605",
+    "kind": "accessory",
+    "inventory_code": "605",
+    "web_code": "605",
+    "name": "Pendientes Dorados",
+    "category": "Accesorios",
+    "price_cents": 7900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/605-pendientes-dorados/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1316",
+    "kind": "accessory",
+    "inventory_code": "1316",
+    "web_code": "1316",
+    "name": "Pendientes de aro abierto de color combinado",
+    "category": "Accesorios",
+    "price_cents": 5900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1316-pendientes-aro-abierto-color-combinado/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1243",
+    "kind": "accessory",
+    "inventory_code": "1243",
+    "web_code": "1243",
+    "name": "Pendientes multicolores con diamantes de imitación",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1243-pendientes-multicolores-diamantes/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1327",
+    "kind": "accessory",
+    "inventory_code": "1327",
+    "web_code": "1327",
+    "name": "Pendientes de tachuela con perlas artificiales de diseño de flor",
+    "category": "Accesorios",
+    "price_cents": 7900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1327-pendientes-tachuela-perlas-flor/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1384",
+    "kind": "accessory",
+    "inventory_code": "1384",
+    "web_code": "1384",
+    "name": "Pendientes rosados largos con diseño de cuenta pluma",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1384-pendientes-rosados-cuenta-pluma/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1324",
+    "kind": "accessory",
+    "inventory_code": "1324",
+    "web_code": "1324",
+    "name": "Pendientes con diseño de diamantes de imitación",
+    "category": "Accesorios",
+    "price_cents": 6900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1324-pendientes-diseno-diamantes-imitacion/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1398",
+    "kind": "accessory",
+    "inventory_code": "1398",
+    "web_code": "1398",
+    "name": "Pendientes largos atractivo de vidrio con flecos",
+    "category": "Accesorios",
+    "price_cents": 7900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1398-pendientes-largos-vidrio-flecos/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1317",
+    "kind": "accessory",
+    "inventory_code": "1317",
+    "web_code": "1317",
+    "name": "Pendientes de aro abierto crema",
+    "category": "Accesorios",
+    "price_cents": 6900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1317-pendientes-aro-abierto-crema/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1397",
+    "kind": "accessory",
+    "inventory_code": "1397",
+    "web_code": "1397",
+    "name": "Pendientes dorados con diseño de imitación y perla artificial",
+    "category": "Accesorios",
+    "price_cents": 7900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1397-pendientes-dorados-imitacion-perla/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1375",
+    "kind": "accessory",
+    "inventory_code": "1375",
+    "web_code": "1375",
+    "name": "Pendientes multicolor de tachuela atractivo con diseño de diamantes de imitación",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1375-pendientes-multicolor-tachuela-diamantes/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:272",
+    "kind": "accessory",
+    "inventory_code": "272",
+    "web_code": "272",
+    "name": "Pendientes Pedrería Plateado con Rojo",
+    "category": "Accesorios",
+    "price_cents": 6900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/272-pendientes-pedreria-plateado-rojo/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:595",
+    "kind": "accessory",
+    "inventory_code": "595",
+    "web_code": "595",
+    "name": "Argollas doradas con Perlas",
+    "category": "Accesorios",
+    "price_cents": 7900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/595-argollas-doradas-con-perlas/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1374",
+    "kind": "accessory",
+    "inventory_code": "1374",
+    "web_code": "1374",
+    "name": "Pendientes de tachuela con diamantes de imitación y diseño dede gota",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1374-pendientes-tachuela-diamantes-gota/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1371",
+    "kind": "accessory",
+    "inventory_code": "1371",
+    "web_code": "1371",
+    "name": "Pendientes largos con diamantes de imitación color rojo",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1371-pendientes-largos-diamantes-rojo/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:344",
+    "kind": "accessory",
+    "inventory_code": "344",
+    "web_code": "344",
+    "name": "Pendientes negros",
+    "category": "Accesorios",
+    "price_cents": 3900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/344-pendientes-negros/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1301",
+    "kind": "accessory",
+    "inventory_code": "1301",
+    "web_code": "1301",
+    "name": "Pendientes largos con diamantes de imitación con mariposas & con perlas artificiales",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1301-pendientes-mariposas-perlas/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1311",
+    "kind": "accessory",
+    "inventory_code": "1311",
+    "web_code": "1311",
+    "name": "Pendientes champán de botón con diamantes de imitación",
+    "category": "Accesorios",
+    "price_cents": 5900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1311-pendientes-champan-boton-diamantes-imitacion/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1350",
+    "kind": "accessory",
+    "inventory_code": "1350",
+    "web_code": "1350",
+    "name": "Pendientes largos flor & con diseño de flecos",
+    "category": "Accesorios",
+    "price_cents": 7900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1350-pendientes-largos-flor-flecos/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1391",
+    "kind": "accessory",
+    "inventory_code": "1391",
+    "web_code": "1391",
+    "name": "Pendientes dorado con negro diseño gota de agua",
+    "category": "Accesorios",
+    "price_cents": 7900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1391-pendientes-dorado-negro-gota-agua/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1402",
+    "kind": "accessory",
+    "inventory_code": "1402",
+    "web_code": "1402",
+    "name": "Pendientes elegantes azul",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1402-pendientes-elegantes-azul/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1406",
+    "kind": "accessory",
+    "inventory_code": "1406",
+    "web_code": "1406",
+    "name": "Pendientes de ombré púrpura en forma de hojas",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1406-pendientes-ombre-purpura-hojas/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1411",
+    "kind": "accessory",
+    "inventory_code": "1411",
+    "web_code": "1411",
+    "name": "Pendientes multicolor con diamantes de imitación",
+    "category": "Accesorios",
+    "price_cents": 8900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1411-pendientes-multicolor-diamantes/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1412",
+    "kind": "accessory",
+    "inventory_code": "1412",
+    "web_code": "1412",
+    "name": "Pendientes plateados largos con diseños geométricos",
+    "category": "Accesorios",
+    "price_cents": 6900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1412-pendientes-plateados-largos-disenos-geometricos/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:1414",
+    "kind": "accessory",
+    "inventory_code": "1414",
+    "web_code": "1414",
+    "name": "Pendientes largos con perla artificial & regular",
+    "category": "Accesorios",
+    "price_cents": 5900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/1414-pendientes-largos-perla-artificial-regular/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:611",
+    "kind": "accessory",
+    "inventory_code": "611",
+    "web_code": "611",
+    "name": "Pendientes largos plateados",
+    "category": "Accesorios",
+    "price_cents": 5900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/611-pendientes-largos-plateados/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:616",
+    "kind": "accessory",
+    "inventory_code": "616",
+    "web_code": "616",
+    "name": "Pendientes vintage de piel de serpiente artificial",
+    "category": "Accesorios",
+    "price_cents": 6900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/616-pendientes-vintage-piel-serpiente/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:779",
+    "kind": "accessory",
+    "inventory_code": "779",
+    "web_code": "779",
+    "name": "Pendientes Multicolor",
+    "category": "Accesorios",
+    "price_cents": 7900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/779-pendientes-multicolor/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:783",
+    "kind": "accessory",
+    "inventory_code": "783",
+    "web_code": "783",
+    "name": "Pendientes Rojos",
+    "category": "Accesorios",
+    "price_cents": 7900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/783-pendientes-rojos/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:788",
+    "kind": "accessory",
+    "inventory_code": "788",
+    "web_code": "788",
+    "name": "Pendientes Circulo Multicolor",
+    "category": "Accesorios",
+    "price_cents": 7900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/788-pendientes-circulo-multicolor/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:791",
+    "kind": "accessory",
+    "inventory_code": "791",
+    "web_code": "791",
+    "name": "Pendientes Colgantes (2 Pares)",
+    "category": "Accesorios",
+    "price_cents": 6900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/pendientes/791-pendientes-colgantes-2-pares/01.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  },
+  {
+    "catalog_id": "ACC:ACC-057",
+    "kind": "accessory",
+    "inventory_code": "ACC-057",
+    "web_code": "ACC-057",
+    "name": "Capa negra de encaje",
+    "category": "Accesorios",
+    "price_cents": 12900,
+    "currency": "PEN",
+    "source_images": [
+      "/images/accesorios/acc-057-capa-negra-de-encaje/01-frente.png"
+    ],
+    "count_state": "pending",
+    "stock_quantity": null,
+    "cost_cents": null,
+    "variant_attributes": null,
+    "checkout_enabled": false
+  }
+]
