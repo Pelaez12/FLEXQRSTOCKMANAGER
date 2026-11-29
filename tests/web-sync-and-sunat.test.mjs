@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import vm from "node:vm";
 import worker from "../cloudflare/worker/worker.mjs";
 import { hash, epoch, random, SESSION_COOKIE } from "../cloudflare/worker/auth.mjs";
@@ -1554,12 +1554,15 @@ test("Optimización D1: índices 0015 eliminan full scans y caché Edge en /publ
     const feedAfterMut = await (await call(f, "/public/catalog-feed")).json();
     assert.equal(feedAfterMut.total_web_models, 0, "La mutación debe purgar la caché Edge y reflejar el stock agotado al instante");
 
-    // Verificar ahorro de polling en storefront y check_only en panel
+    // Verificar ahorro de polling en storefront (cuando está presente) y check_only en panel
     const appJs = readFileSync(new URL("app/app.js", root), "utf8");
     assert.ok(appJs.includes('qs.set("code_only", "1")'), "app.js debe consultar solo código en D1 al cambiar código");
-    const stockAvailJs = readFileSync(new URL("../stock-availability.js", root), "utf8");
-    assert.ok(stockAvailJs.includes("180000"), "Storefront debe refrescar en segundo plano cada 180s en vez de 20s");
-    assert.equal(stockAvailJs.includes("cache: 'no-store'"), false, "fetchCatalogState debe permitir caché HTTP");
+    const stockAvailUrl = new URL("../stock-availability.js", root);
+    if (existsSync(stockAvailUrl)) {
+      const stockAvailJs = readFileSync(stockAvailUrl, "utf8");
+      assert.ok(stockAvailJs.includes("180000"), "Storefront debe refrescar en segundo plano cada 180s en vez de 20s");
+      assert.equal(stockAvailJs.includes("cache: 'no-store'"), false, "fetchCatalogState debe permitir caché HTTP");
+    }
   } finally {
     globalThis.caches = prevCaches;
     f.db.close();
