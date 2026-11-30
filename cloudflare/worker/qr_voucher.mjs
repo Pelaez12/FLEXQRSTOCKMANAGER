@@ -1,6 +1,6 @@
 import { first, all, hasMultiCompany } from "./db.mjs";
 import { amountToWordsPen, getTaxConfig } from "./sunat.mjs";
-import { DEFAULT_COMPANY_ID } from "./auth.mjs";
+import { DEFAULT_COMPANY_ID, safeEqual } from "./auth.mjs";
 
 const escHtml = (v) =>
   String(v ?? "").replace(
@@ -271,12 +271,43 @@ function fnvDigest(raw) {
   return h1.toString(36).padStart(7, "0") + h2.toString(36).padStart(7, "0");
 }
 
+async function hmacHex(raw, secretSalt = "") {
+  const keyMat = new TextEncoder().encode(`flexqr-qr-secret:${secretSalt || "default-public-salt"}`);
+  const key = await crypto.subtle.importKey("raw", keyMat, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sigBuf = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(String(raw || "")));
+  return [...new Uint8Array(sigBuf)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export function computeVoucherSig(orderId, paidAt, totalCents, secretSalt = "") {
   return fnvDigest(`flexqr-cpe-v1:${orderId}:${paidAt || 0}:${totalCents || 0}:${secretSalt.slice(0, 12)}`);
 }
 
+export async function computeVoucherSigHmac(orderId, paidAt, totalCents, secretSalt = "") {
+  return hmacHex(`flexqr-cpe-v2:${orderId}:${paidAt || 0}:${totalCents || 0}`, secretSalt);
+}
+
+export async function computeLayawaySigHmac(layawayId, createdAt, totalCents, secretSalt = "") {
+  return hmacHex(`flexqr-layaway-v2:${layawayId}:${createdAt || 0}:${totalCents || 0}`, secretSalt);
+}
+
+export async function verifyVoucherSig(orderId, paidAt, totalCents, secretSalt = "", sig = "") {
+  if (!sig) return false;
+  const legacy = computeVoucherSig(orderId, paidAt, totalCents, secretSalt);
+  if (await safeEqual(String(sig), legacy)) return true;
+  const mac = await computeVoucherSigHmac(orderId, paidAt, totalCents, secretSalt);
+  return safeEqual(String(sig), mac);
+}
+
 export function computeLayawaySig(layawayId, createdAt, totalCents, secretSalt = "") {
   return fnvDigest(`flexqr-layaway-v1:${layawayId}:${createdAt || 0}:${totalCents || 0}:${secretSalt.slice(0, 12)}`);
+}
+
+export async function verifyLayawaySig(layawayId, createdAt, totalCents, secretSalt = "", sig = "") {
+  if (!sig) return false;
+  const legacy = computeLayawaySig(layawayId, createdAt, totalCents, secretSalt);
+  if (await safeEqual(String(sig), legacy)) return true;
+  const mac = await computeLayawaySigHmac(layawayId, createdAt, totalCents, secretSalt);
+  return safeEqual(String(sig), mac);
 }
 
 export function buildSunatQrPayload(doc, orderTotalCents, paidAt) {
@@ -321,8 +352,7 @@ export async function renderPublicVoucherHtml(env, orderId, sig) {
   );
   if (!row) return null;
 
-  const expectedSig = computeVoucherSig(row.id, row.paid_at, row.total_cents, env.CREDENTIAL_ENCRYPTION_KEY || "");
-  if (sig !== expectedSig) return null;
+  if (!(await verifyVoucherSig(row.id, row.paid_at, row.total_cents, env.CREDENTIAL_ENCRYPTION_KEY || "", sig))) return null;
 
   const [lines, taxCfg] = await Promise.all([
     all(
@@ -570,8 +600,7 @@ export async function renderPublicLayawayHtml(env, layawayId, sig) {
   ).catch(() => null);
   if (!row) return null;
 
-  const expectedSig = computeLayawaySig(row.id, row.created_at, row.total_cents, env.CREDENTIAL_ENCRYPTION_KEY || "");
-  if (sig !== expectedSig) return null;
+  if (!(await verifyLayawaySig(row.id, row.created_at, row.total_cents, env.CREDENTIAL_ENCRYPTION_KEY || "", sig))) return null;
 
   const [lines, payments, taxCfg, linkedOrder] = await Promise.all([
     all(db, "SELECT * FROM layaway_lines WHERE layaway_id = ? ORDER BY id ASC", row.id),
@@ -619,7 +648,7 @@ export async function renderPublicLayawayHtml(env, layawayId, sig) {
   const qrSvg = renderQrSvg(verifyUrl, 136);
   const saleVoucherHref = linkedOrder
     ? `/comprobante/${encodeURIComponent(linkedOrder.id)}?sig=${encodeURIComponent(
-        computeVoucherSig(linkedOrder.id, linkedOrder.paid_at, linkedOrder.total_cents, env.CREDENTIAL_ENCRYPTION_KEY || ""),
+        await computeVoucherSigHmac(linkedOrder.id, linkedOrder.paid_at, linkedOrder.total_cents, env.CREDENTIAL_ENCRYPTION_KEY || ""),
       )}`
     : "";
 

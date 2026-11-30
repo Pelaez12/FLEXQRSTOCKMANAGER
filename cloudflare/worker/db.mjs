@@ -1,6 +1,6 @@
-import { epoch, hash, fail, roleNames, DEFAULT_COMPANY_ID, isSuperAdminUser } from "./auth.mjs";
+import { epoch, hash, fail, roleNames, DEFAULT_COMPANY_ID, isSuperAdminUser, PLATFORM_OWNER_EMAIL, resolveSuperAdminCompanyRole } from "./auth.mjs";
 import { validateRuc, validateDni, getTaxConfig, saveTaxConfig, transmitToSunat, buildSunatStatus } from "./sunat.mjs";
-import { computeVoucherSig } from "./qr_voucher.mjs";
+import { computeVoucherSigHmac } from "./qr_voucher.mjs";
 import { ensureRetailSchema, listPurchases, listCreditNotes, listLayaways } from "./retail_ops.mjs";
 import { ensurePaymentPushSchema } from "./payment_push.mjs";
 
@@ -256,16 +256,32 @@ function namesAreSimilar(normA, normB) {
   }
   return false;
 }
-async function findCodeConflict(db, rawCode, excludeSku = "") {
+async function findCodeConflict(db, rawCode, excludeSku = "", companyId = null) {
   const code = text(rawCode, 80);
   if (!code) return null;
+  const cid = companyId ? companyOf(companyId) : null;
+  const mc = cid ? await hasMultiCompany(db) : false;
   const skuMatch = await first(
     db,
-    "SELECT p.sku, p.name, p.category, p.catalog_id, p.archived_at FROM products p WHERE LOWER(TRIM(p.sku))=LOWER(?) AND p.sku<>? LIMIT 1",
+    mc
+      ? "SELECT p.sku, p.name, p.category, p.catalog_id, p.archived_at, p.company_id FROM products p WHERE LOWER(TRIM(p.sku))=LOWER(?) AND p.sku<>? LIMIT 1"
+      : "SELECT p.sku, p.name, p.category, p.catalog_id, p.archived_at FROM products p WHERE LOWER(TRIM(p.sku))=LOWER(?) AND p.sku<>? LIMIT 1",
     code,
     excludeSku,
   );
   if (skuMatch) {
+    if (mc && cid && (skuMatch.company_id || DEFAULT_COMPANY_ID) !== cid) {
+      return {
+        code,
+        match_kind: "sku",
+        external_tenant: true,
+        sku: null,
+        name: "otra empresa registrada",
+        category: null,
+        catalog_id: null,
+        archived_at: null,
+      };
+    }
     return {
       code,
       match_kind: "sku",
@@ -278,11 +294,28 @@ async function findCodeConflict(db, rawCode, excludeSku = "") {
   }
   const barcodeMatch = await first(
     db,
-    "SELECT pb.sku, pb.barcode, pb.location_id, l.name AS location_name, p.name, p.category, p.catalog_id, p.archived_at FROM product_barcodes pb JOIN products p USING(sku) LEFT JOIN locations l ON l.id=pb.location_id WHERE LOWER(TRIM(pb.barcode))=LOWER(?) AND pb.sku<>? LIMIT 1",
+    mc
+      ? "SELECT pb.sku, pb.barcode, pb.location_id, l.name AS location_name, p.name, p.category, p.catalog_id, p.archived_at, p.company_id FROM product_barcodes pb JOIN products p USING(sku) LEFT JOIN locations l ON l.id=pb.location_id WHERE LOWER(TRIM(pb.barcode))=LOWER(?) AND pb.sku<>? LIMIT 1"
+      : "SELECT pb.sku, pb.barcode, pb.location_id, l.name AS location_name, p.name, p.category, p.catalog_id, p.archived_at FROM product_barcodes pb JOIN products p USING(sku) LEFT JOIN locations l ON l.id=pb.location_id WHERE LOWER(TRIM(pb.barcode))=LOWER(?) AND pb.sku<>? LIMIT 1",
     code,
     excludeSku,
   ).catch(() => null);
   if (barcodeMatch) {
+    if (mc && cid && (barcodeMatch.company_id || DEFAULT_COMPANY_ID) !== cid) {
+      return {
+        code,
+        match_kind: "barcode",
+        external_tenant: true,
+        barcode: barcodeMatch.barcode,
+        location_id: null,
+        location_name: null,
+        sku: null,
+        name: "otra empresa registrada",
+        category: null,
+        catalog_id: null,
+        archived_at: null,
+      };
+    }
     return {
       code,
       match_kind: "barcode",
@@ -298,9 +331,15 @@ async function findCodeConflict(db, rawCode, excludeSku = "") {
   }
   return null;
 }
-async function assertUniqueProductCode(db, rawCode, excludeSku = "") {
-  const conflict = await findCodeConflict(db, rawCode, excludeSku);
+async function assertUniqueProductCode(db, rawCode, excludeSku = "", companyId = null) {
+  const conflict = await findCodeConflict(db, rawCode, excludeSku, companyId);
   if (!conflict) return;
+  if (conflict.external_tenant) {
+    fail(
+      409,
+      `El código '${conflict.code}' ya está reservado en el catálogo global. Elige otro SKU o código alternativo.`,
+    );
+  }
   const scopeLabel = conflict.match_kind === "barcode"
     ? `como código alternativo${conflict.location_name ? ` en ${conflict.location_name}` : ""} de`
     : "como código principal de";
@@ -309,7 +348,7 @@ async function assertUniqueProductCode(db, rawCode, excludeSku = "") {
     `El código '${conflict.code}' ya está registrado ${scopeLabel} "${conflict.name}" (${conflict.sku}).`,
   );
 }
-async function findCodeConflictsBatch(db, rawCodes = [], excludeSku = "") {
+async function findCodeConflictsBatch(db, rawCodes = [], excludeSku = "", companyId = null) {
   const unique = [];
   const seen = new Set();
   for (const raw of rawCodes) {
@@ -320,18 +359,24 @@ async function findCodeConflictsBatch(db, rawCodes = [], excludeSku = "") {
     unique.push({ code, key });
   }
   if (!unique.length) return [];
+  const cid = companyId ? companyOf(companyId) : null;
+  const mc = cid ? await hasMultiCompany(db) : false;
   const placeholders = unique.map(() => "?").join(",");
   const keys = unique.map((u) => u.key);
   const [skuRows, barcodeRows] = await Promise.all([
     all(
       db,
-      `SELECT p.sku, p.name, p.category, p.catalog_id, p.archived_at FROM products p WHERE LOWER(TRIM(p.sku)) IN (${placeholders}) AND p.sku<>?`,
+      mc
+        ? `SELECT p.sku, p.name, p.category, p.catalog_id, p.archived_at, p.company_id FROM products p WHERE LOWER(TRIM(p.sku)) IN (${placeholders}) AND p.sku<>?`
+        : `SELECT p.sku, p.name, p.category, p.catalog_id, p.archived_at FROM products p WHERE LOWER(TRIM(p.sku)) IN (${placeholders}) AND p.sku<>?`,
       ...keys,
       excludeSku,
     ).catch(() => []),
     all(
       db,
-      `SELECT pb.sku, pb.barcode, pb.location_id, l.name AS location_name, p.name, p.category, p.catalog_id, p.archived_at FROM product_barcodes pb JOIN products p USING(sku) LEFT JOIN locations l ON l.id=pb.location_id WHERE LOWER(TRIM(pb.barcode)) IN (${placeholders}) AND pb.sku<>?`,
+      mc
+        ? `SELECT pb.sku, pb.barcode, pb.location_id, l.name AS location_name, p.name, p.category, p.catalog_id, p.archived_at, p.company_id FROM product_barcodes pb JOIN products p USING(sku) LEFT JOIN locations l ON l.id=pb.location_id WHERE LOWER(TRIM(pb.barcode)) IN (${placeholders}) AND pb.sku<>?`
+        : `SELECT pb.sku, pb.barcode, pb.location_id, l.name AS location_name, p.name, p.category, p.catalog_id, p.archived_at FROM product_barcodes pb JOIN products p USING(sku) LEFT JOIN locations l ON l.id=pb.location_id WHERE LOWER(TRIM(pb.barcode)) IN (${placeholders}) AND pb.sku<>?`,
       ...keys,
       excludeSku,
     ).catch(() => []),
@@ -350,6 +395,19 @@ async function findCodeConflictsBatch(db, rawCodes = [], excludeSku = "") {
   for (const { code, key } of unique) {
     const skuMatch = skuByKey.get(key);
     if (skuMatch) {
+      if (mc && cid && (skuMatch.company_id || DEFAULT_COMPANY_ID) !== cid) {
+        conflicts.push({
+          code,
+          match_kind: "sku",
+          external_tenant: true,
+          sku: null,
+          name: "Reservado en el catálogo global",
+          category: null,
+          catalog_id: null,
+          archived_at: null,
+        });
+        continue;
+      }
       conflicts.push({
         code,
         match_kind: "sku",
@@ -363,6 +421,22 @@ async function findCodeConflictsBatch(db, rawCodes = [], excludeSku = "") {
     }
     const barcodeMatch = barcodeByKey.get(key);
     if (barcodeMatch) {
+      if (mc && cid && (barcodeMatch.company_id || DEFAULT_COMPANY_ID) !== cid) {
+        conflicts.push({
+          code,
+          match_kind: "barcode",
+          external_tenant: true,
+          barcode: barcodeMatch.barcode,
+          location_id: null,
+          location_name: null,
+          sku: null,
+          name: "Reservado en el catálogo global",
+          category: null,
+          catalog_id: null,
+          archived_at: null,
+        });
+        continue;
+      }
       conflicts.push({
         code,
         match_kind: "barcode",
@@ -393,7 +467,7 @@ export async function checkProductDuplicates(env, query = {}, companyId = DEFAUL
   const rawName = text(query.name || "", 180);
   const normName = normalizeNameKey(rawName);
   const [codeConflicts, allProds] = await Promise.all([
-    findCodeConflictsBatch(db, rawCodes, excludeSku),
+    findCodeConflictsBatch(db, rawCodes, excludeSku, cid),
     !codeOnly && normName.length >= 2
       ? mc
         ? all(
@@ -709,7 +783,7 @@ export async function cashSession(env, locationId = "location-main", companyId =
 }
 const SALE_SELECT_COLS =
   "o.id,o.channel,o.state,o.total_cents,o.currency,o.paid_at,m.customer,m.method,m.session_id,m.received_cents,m.change_cents,m.payment_reference,m.split_payments_json,m.location_id,l.name location_name,t.doc_type,t.serie,t.correlativo,t.number_formatted,t.customer_doc_type,t.customer_doc_number,t.customer_address,t.subtotal_cents,t.igv_cents,t.tax_mode,t.sunat_status,t.sunat_code,t.sunat_description,t.digest_value,CASE WHEN t.xml_signed IS NOT NULL AND t.xml_signed<>'' THEN 1 ELSE 0 END has_xml,CASE WHEN t.cdr_xml IS NOT NULL AND t.cdr_xml<>'' THEN 1 ELSE 0 END has_cdr";
-const formatSalesRows = (rows, lines, secretSalt = "") => {
+const formatSalesRows = async (rows, lines, secretSalt = "") => {
   const linesByOrder = new Map();
   for (const l of lines || []) {
     let list = linesByOrder.get(l.order_id);
@@ -719,7 +793,7 @@ const formatSalesRows = (rows, lines, secretSalt = "") => {
     }
     list.push(l);
   }
-  return (rows || []).map((r) => {
+  return Promise.all((rows || []).map(async (r) => {
     const orderLines = linesByOrder.get(r.id) || [];
     let splitPayments = null;
     if (r.split_payments_json) {
@@ -727,7 +801,7 @@ const formatSalesRows = (rows, lines, secretSalt = "") => {
         splitPayments = JSON.parse(r.split_payments_json);
       } catch {}
     }
-    const sig = computeVoucherSig(r.id, r.paid_at, r.total_cents, secretSalt);
+    const sig = await computeVoucherSigHmac(r.id, r.paid_at, r.total_cents, secretSalt);
     return {
       ...r,
       customer: r.customer || "Cliente general",
@@ -738,7 +812,7 @@ const formatSalesRows = (rows, lines, secretSalt = "") => {
       lines: orderLines,
       units: orderLines.reduce((n, l) => n + l.quantity, 0),
     };
-  });
+  }));
 };
 export async function saleById(env, orderId) {
   const db = env.XILIANA_DB;
@@ -756,7 +830,8 @@ export async function saleById(env, orderId) {
     ),
   ]);
   if (!row) return null;
-  return formatSalesRows([row], lines, env.CREDENTIAL_ENCRYPTION_KEY || "")[0];
+  const formatted = await formatSalesRows([row], lines, env.CREDENTIAL_ENCRYPTION_KEY || "");
+  return formatted[0];
 }
 export async function sales(env, after = 0, locationId = null, opts = {}) {
   const db = env.XILIANA_DB;
@@ -787,7 +862,7 @@ export async function sales(env, after = 0, locationId = null, opts = {}) {
       `SELECT l.order_id,l.sku,l.quantity,l.unit_price_cents,p.name,p.image,p.category FROM order_lines l JOIN products p USING(sku) WHERE l.order_id IN (${placeholders})`,
       ...orderIds,
     );
-    return formatSalesRows(rows, lines, salt);
+    return await formatSalesRows(rows, lines, salt);
   }
   const [rows, lines] = await Promise.all([
     all(
@@ -807,7 +882,7 @@ export async function sales(env, after = 0, locationId = null, opts = {}) {
       ...(mc ? [cid] : []),
     ),
   ]);
-  return formatSalesRows(rows, lines, salt);
+  return await formatSalesRows(rows, lines, salt);
 }
 export async function dashboard(env, period = "month", locationId = "location-main", cache = null, companyId = DEFAULT_COMPANY_ID) {
   const db = env.XILIANA_DB;
@@ -1072,8 +1147,10 @@ export async function publishProduct(env, user, p) {
   );
   return { message: p.published ? "Producto publicado en la web" : "Producto oculto de la web", missing };
 }
-export async function validateAndPrepareBarcodes(db, sku, barcodes, excludeSku = sku) {
+export async function validateAndPrepareBarcodes(db, sku, barcodes, excludeSku = sku, companyId = null) {
   if (!Array.isArray(barcodes) || !barcodes.length) return [];
+  const cid = companyId ? companyOf(companyId) : null;
+  const mc = cid ? await hasMultiCompany(db) : false;
   const cleaned = [];
   const seenUniversal = new Set();
   const seenBranch = new Set();
@@ -1108,17 +1185,27 @@ export async function validateAndPrepareBarcodes(db, sku, barcodes, excludeSku =
   const codePh = codeList.map(() => "?").join(",");
   const [activeLocRows, skuConflictRows, barcodeConflictRows] = await Promise.all([
     locList.length
-      ? all(db, `SELECT id FROM locations WHERE id IN (${locPh}) AND active=1`, ...locList)
+      ? all(
+          db,
+          mc && cid
+            ? `SELECT id FROM locations WHERE id IN (${locPh}) AND active=1 AND company_id=?`
+            : `SELECT id FROM locations WHERE id IN (${locPh}) AND active=1`,
+          ...(mc && cid ? [...locList, cid] : locList),
+        )
       : Promise.resolve([]),
     all(
       db,
-      `SELECT sku, name FROM products WHERE LOWER(TRIM(sku)) IN (${codePh}) AND sku<>?`,
+      mc
+        ? `SELECT sku, name, company_id FROM products WHERE LOWER(TRIM(sku)) IN (${codePh}) AND sku<>?`
+        : `SELECT sku, name FROM products WHERE LOWER(TRIM(sku)) IN (${codePh}) AND sku<>?`,
       ...codeList,
       excludeSku,
     ),
     all(
       db,
-      `SELECT sku, barcode, location_id FROM product_barcodes WHERE LOWER(barcode) IN (${codePh}) AND sku<>?`,
+      mc
+        ? `SELECT pb.sku, pb.barcode, pb.location_id, p.company_id FROM product_barcodes pb JOIN products p ON p.sku=pb.sku WHERE LOWER(pb.barcode) IN (${codePh}) AND pb.sku<>?`
+        : `SELECT sku, barcode, location_id FROM product_barcodes WHERE LOWER(barcode) IN (${codePh}) AND sku<>?`,
       ...codeList,
       excludeSku,
     ),
@@ -1136,10 +1223,10 @@ export async function validateAndPrepareBarcodes(db, sku, barcodes, excludeSku =
     const k = normalizeCodeKey(r.barcode);
     if (!k) continue;
     if (!r.location_id) {
-      if (!universalConflictMap.has(k)) universalConflictMap.set(k, r.sku);
+      if (!universalConflictMap.has(k)) universalConflictMap.set(k, r);
     } else {
       const bk = `${k}::${r.location_id}`;
-      if (!branchConflictMap.has(bk)) branchConflictMap.set(bk, r.sku);
+      if (!branchConflictMap.has(bk)) branchConflictMap.set(bk, r);
     }
   }
 
@@ -1149,6 +1236,9 @@ export async function validateAndPrepareBarcodes(db, sku, barcodes, excludeSku =
     }
     const otherSkuConflict = skuConflictMap.get(lowerCode);
     if (otherSkuConflict) {
+      if (mc && cid && (otherSkuConflict.company_id || DEFAULT_COMPANY_ID) !== cid) {
+        fail(409, `El código '${code}' ya está reservado en el catálogo global.`);
+      }
       fail(
         409,
         `El código '${code}' ya está registrado como código principal de "${otherSkuConflict.name}" (${otherSkuConflict.sku}).`,
@@ -1162,9 +1252,12 @@ export async function validateAndPrepareBarcodes(db, sku, barcodes, excludeSku =
         fail(400, `El código '${code}' no puede ser Universal y específico de sede a la vez.`);
       }
       seenUniversal.add(lowerCode);
-      const conflictSku = universalConflictMap.get(lowerCode);
-      if (conflictSku) {
-        fail(409, `El código universal '${code}' ya está registrado para el producto '${conflictSku}'.`);
+      const conflictRow = universalConflictMap.get(lowerCode);
+      if (conflictRow) {
+        if (mc && cid && (conflictRow.company_id || DEFAULT_COMPANY_ID) !== cid) {
+          fail(409, `El código universal '${code}' ya está reservado en el catálogo global.`);
+        }
+        fail(409, `El código universal '${code}' ya está registrado para el producto '${conflictRow.sku}'.`);
       }
     } else {
       if (seenUniversal.has(lowerCode)) {
@@ -1217,11 +1310,16 @@ export async function saveProductBarcodes(env, user, p) {
     }
     const otherSkuConflict = await first(
       db,
-      "SELECT sku, name FROM products WHERE LOWER(TRIM(sku))=LOWER(?) AND sku<>? LIMIT 1",
+      mc
+        ? "SELECT sku, name, company_id FROM products WHERE LOWER(TRIM(sku))=LOWER(?) AND sku<>? LIMIT 1"
+        : "SELECT sku, name FROM products WHERE LOWER(TRIM(sku))=LOWER(?) AND sku<>? LIMIT 1",
       rawBarcode,
       sku,
     );
     if (otherSkuConflict) {
+      if (mc && (otherSkuConflict.company_id || DEFAULT_COMPANY_ID) !== cid) {
+        fail(409, `El código '${rawBarcode}' ya está reservado en el catálogo global.`);
+      }
       fail(
         409,
         `El código '${rawBarcode}' ya pertenece como código principal a "${otherSkuConflict.name}" (${otherSkuConflict.sku}).`,
@@ -1229,7 +1327,9 @@ export async function saveProductBarcodes(env, user, p) {
     }
 
     if (locId) {
-      const loc = await first(db, "SELECT id, active FROM locations WHERE id=?", locId);
+      const loc = mc
+        ? await first(db, "SELECT id, active FROM locations WHERE id=? AND company_id=?", locId, cid)
+        : await first(db, "SELECT id, active FROM locations WHERE id=?", locId);
       if (!loc || !loc.active) fail(400, "La sede especificada no existe o está inactiva.");
       const conflict = await first(
         db,
@@ -1289,7 +1389,7 @@ export async function saveProductBarcodes(env, user, p) {
   }
 
   // Bulk replace mode
-  const barcodes = await validateAndPrepareBarcodes(db, sku, p?.barcodes || []);
+  const barcodes = await validateAndPrepareBarcodes(db, sku, p?.barcodes || [], sku, cid);
   const statements = [
     stmt(db, "DELETE FROM product_barcodes WHERE sku=?", sku),
     ...barcodes.map((b) =>
@@ -1506,7 +1606,7 @@ export async function updateProductDetails(env, user, p) {
     if (baseLock || trLock) {
       fail(409, "No puedes cambiar el código porque esta prenda ya tiene ventas, traslados o movimientos registrados.");
     }
-    await assertUniqueProductCode(db, requestedNewSku, old.sku);
+    await assertUniqueProductCode(db, requestedNewSku, old.sku, cid);
   }
   const effectiveSku = requestedNewSku;
 
@@ -1836,7 +1936,7 @@ export async function updateProductDetails(env, user, p) {
 
   let barcodeStatements = [];
   if (Array.isArray(p.barcodes)) {
-    const barcodeList = await validateAndPrepareBarcodes(db, effectiveSku, p.barcodes, old.sku);
+    const barcodeList = await validateAndPrepareBarcodes(db, effectiveSku, p.barcodes, old.sku, cid);
     barcodeStatements.push(stmt(db, "DELETE FROM product_barcodes WHERE sku=?", effectiveSku));
     for (const b of barcodeList) {
       barcodeStatements.push(
@@ -2172,7 +2272,7 @@ export async function createProduct(env, user, p, existingDraft = null) {
   if ((p.draft !== true && (!name || !category)) || !Array.isArray(images) || images.length > 3)
     fail(400, "Revisa el nombre, categoría y fotografías.");
   if (p.draft !== true) {
-    await assertUniqueProductCode(db, sku, "");
+    await assertUniqueProductCode(db, sku, "", cid);
   }
   if (p.draft === true && !images.length) fail(400,"Selecciona al menos una fotografía para guardar datos pendientes.");
   if (images.length && !env.PRODUCT_MEDIA)
@@ -2239,7 +2339,7 @@ export async function createProduct(env, user, p, existingDraft = null) {
     }
     let barcodeStatements = [];
     if (Array.isArray(p.barcodes)) {
-      const barcodeList = await validateAndPrepareBarcodes(db, sku, p.barcodes);
+      const barcodeList = await validateAndPrepareBarcodes(db, sku, p.barcodes, sku, cid);
       for (const b of barcodeList) {
         barcodeStatements.push(
           stmt(
@@ -2450,13 +2550,14 @@ export async function sale(env, user, p, internalOpts = {}) {
     customerAddress = text(p.customer_address, 240),
     customer = text(p.customer, 150) || "Cliente general",
     reference = method === "cash" ? null : isMixed ? (text(p.payment_reference, 100) || null) : text(p.payment_reference, 100);
+  const verifiedPaymentId = text(p.verified_payment_id, 80);
   if (
     !/^[A-Za-z0-9_-]{8,80}$/.test(id) ||
     !Array.isArray(p.items) ||
     !p.items.length ||
     p.items.length > 100 ||
     !["cash", "transfer", "terminal", "mixed"].includes(method) ||
-    (!isMixed && method !== "cash" && !reference) ||
+    (!isMixed && method !== "cash" && !reference && !verifiedPaymentId) ||
     (isMixed && (!Array.isArray(p.split_payments) || p.split_payments.length < 2 || p.split_payments.length > 5))
   )
     fail(400, "Revisa el carrito y la referencia del pago recibido.");
@@ -2615,9 +2716,67 @@ export async function sale(env, user, p, internalOpts = {}) {
     issued_at: time,
   };
 
+  let verifiedPayment = null;
+  let effectiveReference = reference;
+  if (verifiedPaymentId) {
+    await ensurePaymentPushSchema(db);
+    verifiedPayment = await first(
+      db,
+      "SELECT id, company_id, location_id, location_name, app_id, app_label, amount_cents, sender_name, security_code, is_test, status, received_at FROM verified_push_payments WHERE id=? AND company_id=?",
+      verifiedPaymentId,
+      cid,
+    );
+    if (!verifiedPayment) {
+      fail(404, "El pago verificado no existe o pertenece a otra empresa.");
+    }
+    if (Number(verifiedPayment.is_test || 0) === 1) {
+      fail(400, "Las alertas de prueba del APK no pueden vincularse a una venta real.");
+    }
+    if (verifiedPayment.status !== "unclaimed") {
+      fail(409, "Este pago digital ya fue reclamado o descartado en otra operación.");
+    }
+    if ((time - Number(verifiedPayment.received_at || 0)) > 43200) {
+      fail(409, "Este pago verificado superó las 12 horas de vigencia y ya no puede vincularse.");
+    }
+    let expectedDigitalCents = 0;
+    if (method === "transfer") {
+      expectedDigitalCents = total;
+    } else if (isMixed && Array.isArray(splitList)) {
+      expectedDigitalCents = splitList
+        .filter((sp) => sp.method === "transfer")
+        .reduce((acc, sp) => acc + sp.amount_cents, 0);
+      if (expectedDigitalCents <= 0) {
+        fail(400, "En pago dividido, incluye al menos un tramo de Yape/Plin/Transferencia para vincular el pago verificado.");
+      }
+    } else {
+      fail(400, "Para vincular un pago verificado, elige Yape/Plin o Pago Dividido con tramo digital.");
+    }
+    if (Number(verifiedPayment.amount_cents || 0) !== expectedDigitalCents) {
+      fail(
+        400,
+        `El pago verificado (${verifiedPayment.app_label || "Yape"} S/ ${(Number(verifiedPayment.amount_cents || 0) / 100).toFixed(2)}) no coincide con el monto digital cobrado (S/ ${(expectedDigitalCents / 100).toFixed(2)}).`,
+      );
+    }
+    const vpTag = `[VP:${verifiedPayment.id.slice(0, 8)}]`;
+    if (method === "transfer") {
+      const baseRef = effectiveReference ? effectiveReference.slice(0, 84).trim() : "";
+      effectiveReference = baseRef && !baseRef.includes(vpTag)
+        ? `${baseRef} ${vpTag}`
+        : baseRef || `${verifiedPayment.app_label || "Yape"} ${verifiedPayment.sender_name || ""} ${vpTag}`.replace(/\s+/g, " ").trim();
+    } else if (isMixed && Array.isArray(splitList)) {
+      const transferItem = splitList.find((sp) => sp.method === "transfer");
+      if (transferItem && !(transferItem.reference || "").includes(vpTag)) {
+        const baseSplitRef = transferItem.reference ? transferItem.reference.slice(0, 84).trim() : "";
+        transferItem.reference = baseSplitRef
+          ? `${baseSplitRef} ${vpTag}`
+          : `${verifiedPayment.app_label || "Yape"} ${verifiedPayment.sender_name || ""} ${vpTag}`.replace(/\s+/g, " ").trim();
+      }
+    }
+  }
+
   const sunatResult = await transmitToSunat(env, taxDocDraft, lines, taxConfig);
 
-  const paymentKey = method + ":manual:" + (reference || id),
+  const paymentKey = method + ":manual:" + (effectiveReference || id),
     statements = [
       stmt(
         db,
@@ -2692,7 +2851,7 @@ export async function sale(env, user, p, internalOpts = {}) {
           "INSERT INTO payments(payment_key,provider,provider_ref,environment,order_id,amount_cents,disposition,created_at) VALUES(?,?,?,'live',?,?,'allocated',?)",
           paymentKey,
           method,
-          reference || id,
+          effectiveReference || id,
           id,
           total,
           time,
@@ -2721,7 +2880,7 @@ export async function sale(env, user, p, internalOpts = {}) {
               metaSessionId,
               received,
               received - total,
-              reference,
+              effectiveReference,
               locationId,
               cid,
               splitJsonStr,
@@ -2735,7 +2894,7 @@ export async function sale(env, user, p, internalOpts = {}) {
               metaSessionId,
               received,
               received - total,
-              reference,
+              effectiveReference,
               locationId,
               cid,
             ))
@@ -2749,7 +2908,7 @@ export async function sale(env, user, p, internalOpts = {}) {
               metaSessionId,
               received,
               received - total,
-              reference,
+              effectiveReference,
               locationId,
               splitJsonStr,
             )
@@ -2762,7 +2921,7 @@ export async function sale(env, user, p, internalOpts = {}) {
               metaSessionId,
               received,
               received - total,
-              reference,
+              effectiveReference,
               locationId,
             )),
     stmt(
@@ -2868,11 +3027,30 @@ export async function sale(env, user, p, internalOpts = {}) {
   const params = consumeReserved
     ? lines.flatMap((l) => [l.sku, locationId, l.q, l.q, l.price])
     : lines.flatMap((l) => [l.sku, locationId, l.q, l.price]);
-  if (method === "cash" && !allowCreditSettlement) {
+  if (hasCashPart && !allowCreditSettlement) {
     checks.push(
       "EXISTS(SELECT 1 FROM cash_sessions WHERE id=? AND closed_at IS NULL)",
     );
     params.push(currentCash.id);
+  }
+  if (verifiedPayment) {
+    statements.push(
+      stmt(
+        db,
+        "UPDATE verified_push_payments SET status='claimed', claimed_by=?, claimed_location_id=?, claimed_location_name=?, claimed_order_id=?, claimed_at=? WHERE id=? AND company_id=? AND status='unclaimed'",
+        user.email || user.name || user.id,
+        locationId,
+        location.name || "",
+        id,
+        time,
+        verifiedPayment.id,
+        cid,
+      ),
+    );
+    checks.push(
+      "EXISTS(SELECT 1 FROM verified_push_payments WHERE id=? AND company_id=? AND status='unclaimed' AND is_test=0)",
+    );
+    params.push(verifiedPayment.id, cid);
   }
   await mutate(
     env,
@@ -2902,11 +3080,19 @@ export async function retryInvoice(env, user, p) {
   if (!["owner", "cashier", "support"].includes(user.role))
     fail(403, "Tu rol no puede emitir comprobantes.");
   const db = env.XILIANA_DB;
+  const mc = await hasMultiCompany(db);
+  const cid = companyOf(user);
   const orderId = text(p.order_id, 80);
   const [doc, lines, taxConfig] = await Promise.all([
-    first(db, "SELECT id,order_id,doc_type,serie,correlativo,number_formatted,environment,issuer_ruc,customer_doc_type,customer_doc_number,customer_name,customer_address,currency,tax_mode,subtotal_cents,igv_cents,total_cents,sunat_status,issued_at FROM tax_documents WHERE order_id=?", orderId),
+    first(
+      db,
+      mc
+        ? "SELECT t.id,t.order_id,t.doc_type,t.serie,t.correlativo,t.number_formatted,t.environment,t.issuer_ruc,t.customer_doc_type,t.customer_doc_number,t.customer_name,t.customer_address,t.currency,t.tax_mode,t.subtotal_cents,t.igv_cents,t.total_cents,t.sunat_status,t.issued_at FROM tax_documents t LEFT JOIN sale_meta m ON m.order_id=t.order_id WHERE t.order_id=? AND COALESCE(m.company_id,?)=?"
+        : "SELECT id,order_id,doc_type,serie,correlativo,number_formatted,environment,issuer_ruc,customer_doc_type,customer_doc_number,customer_name,customer_address,currency,tax_mode,subtotal_cents,igv_cents,total_cents,sunat_status,issued_at FROM tax_documents WHERE order_id=?",
+      ...(mc ? [orderId, DEFAULT_COMPANY_ID, cid] : [orderId]),
+    ),
     all(db, "SELECT l.sku,l.quantity,l.unit_price_cents,p.name FROM order_lines l JOIN products p USING(sku) WHERE l.order_id=?", orderId),
-    getTaxConfig(env, user),
+    getTaxConfig(env, cid),
   ]);
   if (!doc) fail(404, "No se encontró el comprobante asociado a esta venta.");
   if (doc.doc_type === "NV") fail(400, "Las notas de venta internas no se envían a SUNAT.");
@@ -2941,11 +3127,16 @@ export async function retryInvoice(env, user, p) {
     sale: saleRow,
   };
 }
-export async function getInvoiceXml(env, orderId, kind = "xml") {
+export async function getInvoiceXml(env, orderId, kind = "xml", companyId = DEFAULT_COMPANY_ID) {
+  const db = env.XILIANA_DB;
+  const mc = await hasMultiCompany(db);
+  const cid = companyOf(companyId);
   const doc = await first(
-    env.XILIANA_DB,
-    "SELECT number_formatted,issuer_ruc,doc_type,xml_signed,cdr_xml FROM tax_documents WHERE order_id=?",
-    text(orderId, 80),
+    db,
+    mc
+      ? "SELECT t.number_formatted,t.issuer_ruc,t.doc_type,t.xml_signed,t.cdr_xml FROM tax_documents t LEFT JOIN sale_meta m ON m.order_id=t.order_id WHERE t.order_id=? AND COALESCE(m.company_id,?)=?"
+      : "SELECT number_formatted,issuer_ruc,doc_type,xml_signed,cdr_xml FROM tax_documents WHERE order_id=?",
+    ...(mc ? [text(orderId, 80), DEFAULT_COMPANY_ID, cid] : [text(orderId, 80)]),
   );
   if (!doc) fail(404, "Comprobante electrónico no encontrado.");
   const content = kind === "cdr" ? doc.cdr_xml : doc.xml_signed;
@@ -3064,12 +3255,61 @@ export async function cashAction(env, user, p) {
   return out;
 }
 
-export async function cashSessionReport(env, sessionId) {
+export async function blindCloseCashByCashier(env, user, p) {
+  if (!["cashier", "owner", "support"].includes(user.role))
+    fail(403, "Tu rol no puede registrar cierre ciego de caja.");
   const db = env.XILIANA_DB;
+  const mc = await hasMultiCompany(db);
+  const cid = companyOf(user);
+  const locationId = mc
+    ? await resolveCompanyLocationId(db, cid, p?.location_id)
+    : (text(p?.location_id, 80) || "location-main");
+  const current = await cashSession(env, locationId, cid);
+  if (!current) fail(409, "No hay una sesión de caja abierta en esta sede.");
+  const counted = Number(p?.counted_cents);
+  if (!Number.isInteger(counted) || counted < 0 || counted > 100000000) {
+    fail(400, "Ingresa el efectivo físico contado en soles (mayor o igual a 0).");
+  }
+  const time = epoch();
+  const note = text(p?.note, 200);
+  await mutate(
+    env,
+    user,
+    "cash.blind_close",
+    "cash_session",
+    current.id,
+    { id: current.id, location_id: locationId },
+    { counted_cents: counted, note },
+    [
+      stmt(
+        db,
+        "UPDATE cash_sessions SET closed_at=?,counted_cents=?,expected_cents=opening_cents+(SELECT COALESCE(SUM(f.amount_cents),0) FROM financial_entries f JOIN payments p USING(payment_key) JOIN sale_meta m ON m.order_id=p.order_id WHERE m.session_id=cash_sessions.id AND p.provider='cash')+(SELECT COALESCE(SUM(amount_cents),0) FROM cash_movements WHERE session_id=cash_sessions.id) WHERE id=?",
+        time,
+        counted,
+        current.id,
+      ),
+    ],
+    "EXISTS(SELECT 1 FROM cash_sessions WHERE id=? AND closed_at IS NULL)",
+    [current.id],
+  );
+  return {
+    ok: true,
+    closed_at: time,
+    location_id: locationId,
+    message: "Cierre ciego registrado. El propietario revisará el arqueo Z.",
+  };
+}
+
+export async function cashSessionReport(env, sessionId, companyId = DEFAULT_COMPANY_ID) {
+  const db = env.XILIANA_DB;
+  const mc = await hasMultiCompany(db);
+  const cid = companyOf(companyId);
   const s = await first(
     db,
-    "SELECT c.*, l.name as location_name FROM cash_sessions c LEFT JOIN locations l ON l.id=c.location_id WHERE c.id=?",
-    sessionId,
+    mc
+      ? "SELECT c.*, l.name as location_name FROM cash_sessions c LEFT JOIN locations l ON l.id=c.location_id WHERE c.id=? AND COALESCE(l.company_id,?)=?"
+      : "SELECT c.*, l.name as location_name FROM cash_sessions c LEFT JOIN locations l ON l.id=c.location_id WHERE c.id=?",
+    ...(mc ? [sessionId, DEFAULT_COMPANY_ID, cid] : [sessionId]),
   );
   if (!s) fail(404, "Sesión de caja no encontrada.");
   const payments = await all(
@@ -3097,6 +3337,27 @@ export async function cashSessionReport(env, sessionId) {
     "SELECT * FROM cash_movements WHERE session_id=? ORDER BY created_at ASC",
     s.id,
   );
+  await ensurePaymentPushSchema(db).catch(() => {});
+  const auditEnd = s.closed_at || epoch();
+  const vpRows = await all(
+    db,
+    `SELECT status, amount_cents
+     FROM verified_push_payments
+     WHERE company_id=? AND is_test=0 AND received_at>=? AND received_at<=?
+       AND (location_id IS NULL OR location_id=? OR claimed_location_id=?)`,
+    cid,
+    Number(s.opened_at || 0),
+    auditEnd,
+    s.location_id,
+    s.location_id,
+  ).catch(() => []);
+  const activeVp = (vpRows || []).filter((r) => r.status !== "dismissed");
+  const verifiedCents = activeVp.reduce((acc, r) => acc + Number(r.amount_cents || 0), 0);
+  const verifiedCount = activeVp.length;
+  const unclaimedCount = activeVp.filter((r) => r.status === "unclaimed").length;
+  const declaredTransferCents = payments.find((p) => p.provider === "transfer")?.amount_cents || 0;
+  const discrepancyCents = declaredTransferCents - verifiedCents;
+
   const cashSales = payments.find((p) => p.provider === "cash")?.amount_cents || 0;
   const netMovements = movements.reduce((acc, m) => acc + m.amount_cents, 0);
   const totalSalesCents = payments.reduce((acc, p) => acc + p.amount_cents, 0);
@@ -3117,6 +3378,13 @@ export async function cashSessionReport(env, sessionId) {
     expected_cents: expectedCents,
     counted_cents: countedCents,
     difference_cents: differenceCents,
+    yape_audit: {
+      verified_cents: verifiedCents,
+      verified_count: verifiedCount,
+      unclaimed_count: unclaimedCount,
+      declared_transfer_cents: declaredTransferCents,
+      discrepancy_cents: discrepancyCents,
+    },
   };
 }
 export async function saveUser(env, user, p) {
@@ -3142,6 +3410,24 @@ export async function saveUser(env, user, p) {
     ),
     time = epoch();
   if (p.id && !old) fail(404, "Usuario no encontrado.");
+  const targetIsPlatformOwner = email === PLATFORM_OWNER_EMAIL || (old && isSuperAdminUser(old));
+  if (targetIsPlatformOwner && !isSuperAdminUser(user)) {
+    fail(403, "La cuenta de Soporte Oficial FLEXQR es irrevocable y no puede ser modificada por terceros.");
+  }
+  if (targetIsPlatformOwner && !active) {
+    fail(400, "La cuenta de Soporte Oficial FLEXQR no puede desactivarse.");
+  }
+  const mc = await hasMultiCompany(db);
+  const cid = companyOf(user);
+  if (old && mc && !isSuperAdminUser(user) && cid !== DEFAULT_COMPANY_ID) {
+    const memberCheck = await first(
+      db,
+      "SELECT user_id FROM company_memberships WHERE user_id=? AND company_id=?",
+      old.id,
+      cid,
+    );
+    if (!memberCheck) fail(403, "No puedes modificar un usuario externo a tu empresa.");
+  }
   if (old && old.version !== p.version)
     fail(409, "Este usuario cambió. Actualiza antes de guardar.");
   if (id === user.id && (email !== user.email || !active || role !== "owner"))
@@ -3176,8 +3462,7 @@ export async function saveUser(env, user, p) {
       ];
   statements.push(stmt(db, "DELETE FROM user_role_overrides WHERE user_id=?",id));
   if (role === "support") statements.push(stmt(db, "INSERT INTO user_role_overrides(user_id,role) VALUES(?,'support')",id));
-  if (await hasMultiCompany(db)) {
-    const cid = companyOf(user);
+  if (mc) {
     statements.push(
       stmt(
         db,
@@ -3918,6 +4203,11 @@ export async function processBackgroundJobs(env, limit = 10) {
         await env.PRODUCT_MEDIA.delete(String(payload.key));
       } else if (job.kind === "sunat.retry" && payload.order_id) {
         const orderId = text(payload.order_id, 80);
+        const mcJob = await hasMultiCompany(db);
+        const orderMeta = mcJob
+          ? await first(db, "SELECT company_id FROM sale_meta WHERE order_id=?", orderId)
+          : null;
+        const orderCompanyId = orderMeta?.company_id || DEFAULT_COMPANY_ID;
         const [doc, lines, taxConfig] = await Promise.all([
           first(
             db,
@@ -3929,7 +4219,7 @@ export async function processBackgroundJobs(env, limit = 10) {
             "SELECT l.sku,l.quantity,l.unit_price_cents,p.name FROM order_lines l JOIN products p USING(sku) WHERE l.order_id=?",
             orderId,
           ),
-          getTaxConfig(env),
+          getTaxConfig(env, orderCompanyId),
         ]);
         if (doc && doc.sunat_status === "pending" && doc.doc_type !== "NV") {
           const res = await transmitToSunat(env, doc, lines || [], taxConfig);
@@ -3988,24 +4278,56 @@ function slugifyCompany(raw) {
 export async function companyUsers(env, companyId = DEFAULT_COMPANY_ID) {
   const db = env.XILIANA_DB;
   if (!(await hasMultiCompany(db))) {
-    return all(
+    const rows = await all(
       db,
       "SELECT u.id,u.email,u.name,COALESCE(uro.role,u.role) role,u.active,u.version,u.created_at,u.updated_at FROM users u LEFT JOIN user_role_overrides uro ON uro.user_id=u.id ORDER BY u.active DESC,u.name",
     );
+    return (rows || []).map((r) => ({ ...r, irrevocable: isSuperAdminUser(r) }));
   }
   const cid = companyOf(companyId);
   if (cid === DEFAULT_COMPANY_ID) {
-    return all(
+    const rows = await all(
       db,
       "SELECT u.id,u.email,u.name,COALESCE(cm.role,uro.role,u.role) role,CASE WHEN u.active=1 AND COALESCE(cm.active,1)=1 THEN 1 ELSE 0 END active,u.version,u.created_at,u.updated_at FROM users u LEFT JOIN user_role_overrides uro ON uro.user_id=u.id LEFT JOIN company_memberships cm ON cm.user_id=u.id AND cm.company_id=? WHERE cm.user_id IS NOT NULL OR COALESCE(u.default_company_id,'company-xiliana')='company-xiliana' ORDER BY active DESC,u.name",
       cid,
     );
+    return (rows || []).map((r) => ({
+      ...r,
+      role: isSuperAdminUser(r) ? resolveSuperAdminCompanyRole(cid, { role: r.role, active: r.active }) : r.role,
+      active: isSuperAdminUser(r) ? 1 : r.active,
+      irrevocable: isSuperAdminUser(r),
+    }));
   }
-  return all(
-    db,
-    "SELECT u.id,u.email,u.name,cm.role AS role,CASE WHEN u.active=1 AND cm.active=1 THEN 1 ELSE 0 END active,u.version,u.created_at,u.updated_at FROM company_memberships cm JOIN users u ON u.id=cm.user_id WHERE cm.company_id=? ORDER BY active DESC,u.name",
-    cid,
-  );
+  const [rows, platformAdmin] = await Promise.all([
+    all(
+      db,
+      "SELECT u.id,u.email,u.name,cm.role AS role,cm.active AS cm_active,CASE WHEN u.active=1 AND cm.active=1 THEN 1 ELSE 0 END active,u.version,u.created_at,u.updated_at FROM company_memberships cm JOIN users u ON u.id=cm.user_id WHERE cm.company_id=? ORDER BY active DESC,u.name",
+      cid,
+    ),
+    first(
+      db,
+      "SELECT u.id,u.email,u.name,u.active,u.version,u.created_at,u.updated_at FROM users u WHERE LOWER(u.email)=? LIMIT 1",
+      PLATFORM_OWNER_EMAIL,
+    ),
+  ]);
+  const list = (rows || []).map((r) => {
+    const sa = isSuperAdminUser(r);
+    return {
+      ...r,
+      role: sa ? resolveSuperAdminCompanyRole(cid, { role: r.role, active: r.cm_active }) : r.role,
+      active: sa ? 1 : r.active,
+      irrevocable: sa,
+    };
+  });
+  if (platformAdmin && !list.some((r) => String(r.email || "").toLowerCase() === PLATFORM_OWNER_EMAIL || r.id === platformAdmin.id)) {
+    list.push({
+      ...platformAdmin,
+      role: resolveSuperAdminCompanyRole(cid, null),
+      active: 1,
+      irrevocable: true,
+    });
+  }
+  return list;
 }
 
 export async function listUserCompanies(env, user) {
@@ -4017,7 +4339,7 @@ export async function listUserCompanies(env, user) {
       name: "Xiliana Boutique",
       tagline: "Moda que te hace lucir",
       industry: "boutique",
-      role: user?.role || "owner",
+      role: isSuperAdminUser(user) ? resolveSuperAdminCompanyRole(DEFAULT_COMPANY_ID, { role: user?.role || "owner", active: 1 }) : (user?.role || "owner"),
       product_count: 0,
       location_count: 1,
     },
@@ -4025,11 +4347,14 @@ export async function listUserCompanies(env, user) {
   if (!(await hasMultiCompany(db))) return fallback;
   const superAdmin = isSuperAdminUser(user);
   const rows = superAdmin
-    ? await all(
+    ? (await all(
         db,
-        "SELECT c.id,c.slug,c.name,c.tagline,c.industry,c.ruc,c.address,c.phone,c.contact_email,c.onboarding_completed,c.active,c.created_at,COALESCE(cm.role,'owner') AS role,(SELECT COUNT(*) FROM products p WHERE p.company_id=c.id AND p.archived_at IS NULL) AS product_count,(SELECT COUNT(*) FROM locations l WHERE l.company_id=c.id AND l.active=1) AS location_count FROM companies c LEFT JOIN company_memberships cm ON cm.company_id=c.id AND cm.user_id=? WHERE c.active=1 ORDER BY CASE WHEN c.id='company-xiliana' THEN 0 ELSE 1 END, c.name ASC",
+        "SELECT c.id,c.slug,c.name,c.tagline,c.industry,c.ruc,c.address,c.phone,c.contact_email,c.onboarding_completed,c.active,c.created_at,cm.role AS cm_role,cm.active AS cm_active,(SELECT COUNT(*) FROM products p WHERE p.company_id=c.id AND p.archived_at IS NULL) AS product_count,(SELECT COUNT(*) FROM locations l WHERE l.company_id=c.id AND l.active=1) AS location_count FROM companies c LEFT JOIN company_memberships cm ON cm.company_id=c.id AND cm.user_id=? WHERE c.active=1 ORDER BY CASE WHEN c.id='company-xiliana' THEN 0 ELSE 1 END, c.name ASC",
         user.id,
-      )
+      )).map((r) => ({
+        ...r,
+        role: resolveSuperAdminCompanyRole(r.id, r.cm_role ? { role: r.cm_role, active: r.cm_active } : null),
+      }))
     : await all(
         db,
         "SELECT c.id,c.slug,c.name,c.tagline,c.industry,c.ruc,c.address,c.phone,c.contact_email,c.onboarding_completed,c.active,c.created_at,cm.role AS role,(SELECT COUNT(*) FROM products p WHERE p.company_id=c.id AND p.archived_at IS NULL) AS product_count,(SELECT COUNT(*) FROM locations l WHERE l.company_id=c.id AND l.active=1) AS location_count FROM company_memberships cm JOIN companies c ON c.id=cm.company_id WHERE cm.user_id=? AND cm.active=1 AND c.active=1 ORDER BY CASE WHEN c.id='company-xiliana' THEN 0 ELSE 1 END, c.name ASC",
@@ -4244,7 +4569,15 @@ export async function switchActiveCompany(env, user, p) {
   );
   if (!company) fail(404, "La empresa seleccionada no existe o está inactiva.");
   let nextRole = "owner";
-  if (!isSuperAdminUser(user)) {
+  if (isSuperAdminUser(user)) {
+    const mem = await first(
+      db,
+      "SELECT role, active FROM company_memberships WHERE user_id=? AND company_id=?",
+      user.id,
+      targetId,
+    );
+    nextRole = resolveSuperAdminCompanyRole(targetId, mem);
+  } else {
     const mem = await first(
       db,
       "SELECT role FROM company_memberships WHERE user_id=? AND company_id=? AND active=1",
@@ -4583,7 +4916,7 @@ export async function saveOnboardingStep(env, user, p = {}) {
           sku = String(Number(sku) + 1);
         }
       } else {
-        const conflict = await findCodeConflict(db, sku, "");
+        const conflict = await findCodeConflict(db, sku, "", cid);
         if (conflict || usedSkus.has(sku.toUpperCase())) {
           sku = `${sku.slice(0, 60)}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
         }
@@ -5213,7 +5546,7 @@ export async function importProductsBulk(env, user, p = {}) {
     } else if (usedSkus.has(sku.toUpperCase())) {
       sku = `${sku.slice(0, 60)}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
     } else {
-      const globalConflict = await findCodeConflict(db, sku, "");
+      const globalConflict = await findCodeConflict(db, sku, "", cid);
       if (globalConflict) {
         sku = `${sku.slice(0, 60)}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
       }

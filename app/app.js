@@ -86,6 +86,7 @@ const icons = {
   video: "M23 7l-7 5 7 5V7z M14 5H3a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z",
   qr: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h3v3h-3z M18 18h3v3h-3z M14 19h2v2h-2z M19 14h2v2h-2z",
   printer: "M6 9V2h12v7 M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2 M6 14h12v8H6z",
+  calendar: "M8 2v4 M16 2v4 M3 10h18 M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
 };
 const BRAND_ICONS = {
   tiktok: "M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1v-3.5a6.37 6.37 0 0 0-.79-.05A6.34 6.34 0 0 0 3.15 15.2a6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.34-6.34V8.73a8.19 8.19 0 0 0 4.76 1.52V6.8a4.84 4.84 0 0 1-1-.11z",
@@ -117,6 +118,7 @@ const routes = {
   settings: ["Configuración", "settings"],
   users: ["Usuarios", "users"],
   audit: ["Auditoría", "clock"],
+  appointments: ["Citas", "calendar"],
 };
 const OFFICIAL_CATEGORIES = [
   "Vestidos largos de gala",
@@ -1704,6 +1706,9 @@ const state = {
   paymentVoiceEnabled: (typeof localStorage === "undefined" || localStorage.getItem("flexqr-yape-voice") !== "0"),
   detectedGpsLocId: "",
   selectedVerifiedPaymentId: "",
+  selectedVerifiedPayment: null,
+  appointments: [],
+  appointmentsLoaded: false,
   customers: [],
   dashboard: {},
   cash: {},
@@ -1820,7 +1825,7 @@ const allowedRoutes = {
 function routeAllowed(route) {
   return state.remote
     ? allowedRoutes[state.user.role]?.includes(route)
-    : !["users", "audit", "companies", "onboarding"].includes(route);
+    : !["users", "audit", "companies", "onboarding", "appointments"].includes(route);
 }
 function companyInitials(raw) {
   const words = String(raw || "FX")
@@ -2021,7 +2026,8 @@ function shell() {
     bottomNav = [
       { id: "pos", label: "Vender", icon: "cart" },
       { id: "sales", label: "Ventas", icon: "bag" },
-      { id: "cash", label: "Caja", icon: "wallet" },
+      { action: "alerts", label: "Yape", icon: "bell" },
+      ...(state.cash?.current ? [{ action: "blind-close", label: "Cierre", icon: "wallet" }] : []),
     ];
   } else if (isInventory) {
     bottomNav = [
@@ -2039,12 +2045,15 @@ function shell() {
 
   const bottomNavHtml = `
     <nav class="bottom-nav" aria-label="Navegación rápida móvil">
-      ${bottomNav.map(item => `
-        <button class="bottom-nav-item ${state.route === item.id ? "active" : ""}" data-nav="${item.id}" ${state.route === item.id ? 'aria-current="page"' : ""}>
-          ${icon(item.icon, 20)}
-          <span>${item.label}</span>
-        </button>
-      `).join("")}
+      ${bottomNav.map(item => item.action
+        ? `<button class="bottom-nav-item" data-action="${item.action}">
+            ${icon(item.icon, 20)}
+            <span>${item.label}</span>
+          </button>`
+        : `<button class="bottom-nav-item ${state.route === item.id ? "active" : ""}" data-nav="${item.id}" ${state.route === item.id ? 'aria-current="page"' : ""}>
+            ${icon(item.icon, 20)}
+            <span>${item.label}</span>
+          </button>`).join("")}
       <button class="bottom-nav-item" data-action="menu" aria-label="Abrir menú completo">
         ${icon("menu", 20)}
         <span>Más</span>
@@ -2078,25 +2087,6 @@ function shell() {
           ${state.companies?.length > 1 ? `<span class="tenant-count-pill">${state.companies.length}</span>` : ""}
           ${icon("chevron", 14)}
         </button>
-        <div class="social-follow-box social-follow-prominent" aria-label="Redes sociales del creador">
-          <div class="social-follow-head">
-            <img src="/icons/flexcoreos-192.png" alt="FLEXCOREOS" class="creator-mini-logo" width="22" height="22">
-            <div>
-              <strong>Fabrizzio Peláez</strong>
-              <small>Sígueme para novedades</small>
-            </div>
-          </div>
-          <div class="social-follow-links">
-            <a class="social-follow-pill is-tiktok" href="${SOCIAL_LINKS.tiktok}" target="_blank" rel="noopener noreferrer">
-              <img src="/icons/tiktok-official.png" alt="TikTok oficial" width="16" height="16">
-              <span>TikTok</span>
-            </a>
-            <a class="social-follow-pill is-linkedin" href="${SOCIAL_LINKS.linkedin}" target="_blank" rel="noopener noreferrer">
-              <img src="/icons/linkedin-official.png" alt="LinkedIn oficial" width="16" height="16">
-              <span>LinkedIn</span>
-            </a>
-          </div>
-        </div>
         <p class="nav-label">OPERACIÓN</p>
         <nav class="nav-group" aria-label="Principal">${Object.entries(routes)
           .slice(0, 6)
@@ -2113,12 +2103,31 @@ function shell() {
         </nav>
         <div class="sidebar-bottom">
           ${state.remote ? `<div class="sidebar-mobile-account"><div><strong>${esc(state.user.name)}</strong><small>${roleNames[state.user.role]} · Google</small></div><button type="button" class="button small" data-action="logout">Salir</button></div>` : ""}
+          <div class="social-follow-box social-follow-prominent" aria-label="Redes sociales del creador">
+            <div class="social-follow-head">
+              <img src="/icons/flexcoreos-192.png" alt="FLEXCOREOS" class="creator-mini-logo" width="22" height="22">
+              <div>
+                <strong>Fabrizzio Peláez</strong>
+                <small>Sígueme en mis redes sociales para saber más novedades</small>
+              </div>
+            </div>
+            <div class="social-follow-links">
+              <a class="social-follow-pill is-tiktok" href="${SOCIAL_LINKS.tiktok}" target="_blank" rel="noopener noreferrer">
+                <img src="/icons/tiktok-official.png" alt="TikTok oficial" width="16" height="16">
+                <span>TikTok</span>
+              </a>
+              <a class="social-follow-pill is-linkedin" href="${SOCIAL_LINKS.linkedin}" target="_blank" rel="noopener noreferrer">
+                <img src="/icons/linkedin-official.png" alt="LinkedIn oficial" width="16" height="16">
+                <span>LinkedIn</span>
+              </a>
+            </div>
+          </div>
           <div class="help-box">
             ${icon("help")}<strong>Todo bajo control.</strong>
             <p>Tu inventario y tus ventas,<br>en un mismo lugar.</p>
             <button data-action="guide">Conoce tu espacio ${icon("arrow", 14)}</button>
             <button type="button" class="updates-side-btn" data-action="updates">
-              ${icon("spark", 14)} Actualizaciones y cómo funciona (v38)
+              ${icon("spark", 14)} Actualizaciones y cómo funciona (v39)
             </button>
             <button type="button" class="biz-talk-side-btn" data-action="business-talk">
               ${icon("phone", 14)} Hablemos de Negocios
@@ -2141,10 +2150,8 @@ function shell() {
           <form class="global-search" id="global-search">
             ${icon("search", 16)}<input name="query" placeholder="Buscar producto o código…" aria-label="Buscar en inventario"><span class="kbd">↵</span>
           </form>
-          ${state.remote ? `<label class="location-switch"><span>Sede</span><select id="location-switch" aria-label="Sede activa">${state.locations.filter(l=>l.active).map(l=>`<option value="${esc(l.id)}" ${l.id===state.activeLocationId?"selected":""}>${esc(l.name)}</option>`).join("")}</select></label><span class="badge">${state.company?.id === "company-xiliana" ? "Conectado a tu web" : esc(state.company?.name || "Multi-Empresas")}</span>` : `<select class="mode-switch ${state.mode === "demo" ? "demo" : ""}" id="mode" aria-label="Base de trabajo"><option value="real" ${state.mode === "real" ? "selected" : ""}>Catálogo real</option><option value="demo" ${state.mode === "demo" ? "selected" : ""}>Demostración</option></select>`}
-          <button type="button" class="button small updates-top-btn" data-action="updates" title="Ver novedades del sistema y cómo funcionan">${icon("spark", 14)}<span>Actualizaciones v38</span></button>
-          ${["owner", "support", "cashier"].includes(state.user?.role) ? `<button type="button" class="button small vp-top-btn ${state.paymentAlertsEnabled ? "is-on" : ""}" data-action="toggle-payment-alerts" title="Activar notificaciones de Yape, Plin, BBVA e Interbank en esta PC o celular">${icon("bell", 14)}<span>${state.paymentAlertsEnabled ? "Yape Verídico: ON" : "Activar Alertas Yape"}</span></button>` : ""}
-          <button type="button" class="button small bug-report-top-btn" data-action="report-bug" title="¿Encontraste un error o bug? Repórtalo">${icon("bug", 14)}<span>Reportar error</span></button>
+          ${state.remote ? `<label class="location-switch"><span>Sede</span><select id="location-switch" aria-label="Sede activa">${state.locations.filter(l=>l.active).map(l=>`<option value="${esc(l.id)}" ${l.id===state.activeLocationId?"selected":""}>${esc(l.name)}</option>`).join("")}</select></label>` : `<select class="mode-switch ${state.mode === "demo" ? "demo" : ""}" id="mode" aria-label="Base de trabajo"><option value="real" ${state.mode === "real" ? "selected" : ""}>Catálogo real</option><option value="demo" ${state.mode === "demo" ? "selected" : ""}>Demostración</option></select>`}
+          ${["owner", "support", "cashier"].includes(state.user?.role) ? `<button type="button" class="button small vp-top-btn ${state.paymentAlertsEnabled ? "is-on" : ""}" data-action="toggle-payment-alerts" title="Activar notificaciones de Yape, Plin, BBVA e Interbank en esta PC o celular">${icon("bell", 14)}<span>${state.paymentAlertsEnabled ? "Yape Verídico: ON" : "Alertas Yape"}</span></button>` : ""}
           ${["owner", "support", "cashier", "inventory"].includes(state.user?.role) ? (() => {
             const vpUnread = (state.paymentAlerts || []).filter((p) => p.status === "unclaimed").length;
             return `<button class="icon-button vp-bell-btn ${vpUnread > 0 ? "has-vp" : ""}" data-action="alerts" aria-label="Notificaciones internas de FLEXQR y Yape verificado" title="Notificaciones internas de FLEXQR (Yape verificado y pendientes)">${icon("bell")}<span class="vp-bell-count" id="vp-bell-count" ${vpUnread > 0 ? "" : "hidden"}>${vpUnread}</span><span class="notification-dot" ${vpUnread > 0 ? "hidden" : ""}></span></button>`;
@@ -2194,6 +2201,7 @@ function renderContent(skipPill = false) {
     settings: settingsView,
     users: usersView,
     audit: auditView,
+    appointments: appointmentsView,
   };
   const viewFn = views[state.route] || dashboardView;
   $("#content").innerHTML =
@@ -2234,6 +2242,9 @@ function nav(route) {
     shell();
   }
   window.scrollTo({ top: 0, behavior: "instant" });
+  if (route === "appointments" && state.remote) {
+    loadAppointments();
+  }
   if (
     route === "sales" &&
     state.remote &&
@@ -2661,7 +2672,7 @@ function posView() {
     head(
       "Punto de venta",
       "Selecciona las prendas y registra el pago de tu cliente.",
-      `<span class="badge ${state.cash.current ? "" : "orange"}">Caja ${state.cash.current ? "abierta" : "cerrada"}</span>`,
+      `${state.user?.role === "cashier" && state.cash?.current ? `<button type="button" class="button small" data-action="blind-close">${icon("wallet", 14)} Cierre ciego</button>` : ""}<span class="badge ${state.cash.current ? "" : "orange"}">Caja ${state.cash.current ? "abierta" : "cerrada"}</span>`,
     ) +
     paymentAlertsLiveBarHtml() +
     `<div class="pos-grid"><section><div class="toolbar">${searchControl("Buscar una prenda o código…")}${categoryControl()}</div><div class="product-grid">${items.map((p) => `<button class="product-tile" data-add="${esc(p.sku)}" ${!p.available ? "disabled" : ""}><div class="product-photo">${photo(p, "")} ${stockBadge(p)}</div><div class="tile-text"><small>${esc(p.category)} · ${esc(p.sku)}</small><h3>${esc(p.name)}</h3><span class="price">${cash(p.price_cents)}</span><span class="tile-plus">+</span></div></button>`).join("")}</div>${!items.length ? empty("No encontramos esa prenda", "Prueba otra búsqueda.") : ""}${allFiltered.length > limit ? `<div class="table-foot"><span>Mostrando ${items.length} de ${allFiltered.length} productos</span><button class="button small" data-action="pos-more">Ver más productos</button></div>` : ""}</section><aside class="card cart" id="pos-cart-aside">${posCartInnerHtml(cart, total, cartCount)}</aside></div>${floatingCartHtml}`
@@ -3436,9 +3447,34 @@ function bankBrandAvatarHtml(appId = "yape", size = 38) {
 
 const ANDROID_ROBOT_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.6 9.48l1.84-3.18a.5.5 0 0 0-.87-.5l-1.88 3.25a11.4 11.4 0 0 0-9.38 0L5.43 5.8a.5.5 0 0 0-.87.5l1.84 3.18A10.6 10.6 0 0 0 1 18h22a10.6 10.6 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>`;
 
+function useVerifiedPaymentInPos(vp) {
+  if (!vp) return;
+  if (Number(vp.is_test || 0) === 1) {
+    toast("Las alertas de prueba del APK no pueden usarse en ventas reales.");
+    return;
+  }
+  state.selectedVerifiedPaymentId = vp.id;
+  state.selectedVerifiedPayment = vp;
+  const openCheckout = () => {
+    const { total: cartTotal } = buildPosCartData();
+    if (cartTotal > 0) {
+      checkout();
+    } else {
+      toast(`Pago ${vp.app_label} (${cash(vp.amount_cents)}) listo. Agrega prendas al carrito y pulsa Cobrar.`);
+    }
+  };
+  if (state.route !== "pos") {
+    nav("pos");
+    requestAnimationFrame(openCheckout);
+  } else {
+    openCheckout();
+  }
+}
+
 function showFloatingVerifiedBanner(p) {
   const existing = $("#yape-live-toast");
   if (existing) existing.remove();
+  const isTest = Number(p.is_test || 0) === 1;
   const banner = document.createElement("div");
   banner.id = "yape-live-toast";
   banner.className = `vp-floating-banner is-min is-${esc(p.app_id || "yape")}`;
@@ -3448,7 +3484,7 @@ function showFloatingVerifiedBanner(p) {
       ${bankBrandAvatarHtml(p.app_id, 40)}
       <div class="vp-min-main">
         <div class="vp-min-top">
-          <span class="vp-min-tag">${esc(p.app_label || "Yape")} · Verídico</span>
+          <span class="vp-min-tag">${esc(p.app_label || "Yape")} · ${isTest ? "Prueba" : "Verídico"}</span>
           <button type="button" class="vp-min-close" id="vp-banner-close" aria-label="Cerrar">${icon("close", 14)}</button>
         </div>
         <div class="vp-min-amount">${cash(p.amount_cents)}</div>
@@ -3460,10 +3496,15 @@ function showFloatingVerifiedBanner(p) {
       </div>
     </div>
     <div class="vp-min-foot">
-      <button type="button" class="button small primary" data-use-verified-payment="${esc(p.id)}">Usar en cobro POS</button>
+      ${
+        isTest
+          ? `<button type="button" class="button small" data-claim-payment="${esc(p.id)}">Descartar prueba</button>`
+          : `<button type="button" class="button small primary" data-use-verified-payment="${esc(p.id)}">Usar en cobro POS</button>`
+      }
     </div>
   `;
-  document.body.appendChild(banner);
+  const dlg = $("#dialog");
+  (dlg && dlg.open ? dlg : document.body).appendChild(banner);
   $("#vp-banner-close", banner)?.addEventListener("click", () => banner.remove());
   setTimeout(() => banner.remove(), 14000);
 }
@@ -3608,15 +3649,26 @@ function paymentAlertsLiveBarHtml() {
   const meta = state.paymentAlertsMeta || {};
   const isOwner = !state.remote || state.user?.role === "owner";
   const detectedLoc = (state.locations || []).find((l) => l.id === state.detectedGpsLocId);
+  const hbTs = Number(meta.last_heartbeat_at || 0);
+  const serverNow = Number(meta.server_time || Math.floor(Date.now() / 1000));
+  const hbAge = hbTs > 0 ? Math.max(0, serverNow - hbTs) : null;
+  const hbBadge = !meta.enabled
+    ? ""
+    : hbTs > 0 && hbAge <= 1200
+      ? `<span class="badge stock-green" title="Último latido de APK: ${esc(vpRelativeTime(hbTs))}">APK en línea</span>`
+      : hbTs > 0
+        ? `<span class="badge orange" title="Último latido de APK: ${esc(vpRelativeTime(hbTs))}">APK sin señal (${esc(vpRelativeTime(hbTs))})</span>`
+        : `<span class="badge gray">APK sin vincular</span>`;
 
   return `<section class="vp-live-bar" id="vp-live-bar" aria-label="Pagos Verídicos Yape y Bancos">
     <div class="vp-live-bar-top">
       <div class="vp-live-title">
-        ${icon("bell", 17)}
+        ${bankBrandAvatarHtml("yape", 22)}
         <strong>Monitor Anti-Estafas · Yape / Plin / BBVA / Interbank</strong>
         <span class="badge ${state.paymentAlertsEnabled ? "stock-green" : "gray"}">
           ${state.paymentAlertsEnabled ? "Escuchando en vivo" : "Desactivado en esta pantalla"}
         </span>
+        ${hbBadge}
         ${meta.paused ? `<span class="badge orange">Pausado por el dueño</span>` : meta.enabled && !meta.is_within_work_hours ? `<span class="badge gray">Fuera de horario (${esc(meta.work_start_hhmm)}–${esc(meta.work_end_hhmm)})</span>` : ""}
         ${detectedLoc ? `<span class="badge blue">GPS: ${esc(detectedLoc.name)}</span>` : ""}
       </div>
@@ -3639,21 +3691,24 @@ function paymentAlertsLiveBarHtml() {
             ${list
               .map((p) => {
                 const isClaimed = p.status === "claimed";
+                const isTest = Number(p.is_test || 0) === 1;
                 return `<article class="vp-pay-card ${isClaimed ? "is-claimed" : ""}">
                   <div class="vp-pay-card-head">
                     <span class="vp-bank-pill is-${esc(p.app_id || "yape")}">${esc(p.app_badge || p.app_label)}</span>
                     <span class="vp-pay-amount">${cash(p.amount_cents)}</span>
                   </div>
                   <div class="vp-pay-meta">
-                    <strong>${esc(p.sender_name || "Cliente")}</strong>${p.security_code ? ` · Cód. <strong>${esc(p.security_code)}</strong>` : ""}<br>
+                    <strong>${esc(p.sender_name || "Cliente")}</strong>${p.security_code ? ` · Cód. <strong>${esc(p.security_code)}</strong>` : ""}${isTest ? ` <span class="badge orange">Prueba</span>` : ""}<br>
                     ${date(p.received_at)}${p.location_name ? ` · ${esc(p.location_name)}` : ""}
                   </div>
                   <div class="vp-pay-actions">
                     ${
                       isClaimed
                         ? `<span class="badge gray">Ya cobrado en ${esc(p.claimed_location_name || "tienda")}</span>`
-                        : `<button type="button" class="button small primary" data-use-verified-payment="${esc(p.id)}">Usar en cobro</button>
-                           <button type="button" class="button small" data-claim-payment="${esc(p.id)}">Marcar usado</button>`
+                        : isTest
+                          ? `<button type="button" class="button small" data-claim-payment="${esc(p.id)}">Descartar prueba</button>`
+                          : `<button type="button" class="button small primary" data-use-verified-payment="${esc(p.id)}">Usar en cobro</button>
+                             <button type="button" class="button small" data-claim-payment="${esc(p.id)}">Marcar usado</button>`
                     }
                   </div>
                 </article>`;
@@ -3722,6 +3777,12 @@ async function paymentVerifierConfigModal() {
           <button type="button" class="button small" id="btn-vp-open-geo">${icon("building", 13)} Mapa GPS de sedes</button>
           <button type="button" class="button small" id="btn-vp-send-test">${icon("bell", 13)} Probar alerta con voz</button>
         </div>
+        <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          ${cfg.last_heartbeat_at
+            ? `<span class="badge stock-green">Señal APK: ${esc(vpRelativeTime(cfg.last_heartbeat_at))}</span>`
+            : `<span class="badge gray">Sin latido reciente de APK</span>`}
+          ${cfg.last_device_info ? `<small class="subtle">${esc(cfg.last_device_info)}</small>` : ""}
+        </div>
         <details style="margin-top:6px;">
           <summary class="subtle" style="cursor:pointer;font-size:12px;">Opción avanzada: ver token manual o regenerar</summary>
           <code class="vp-token-code" id="vp-token-display" style="margin-top:6px;">${esc(cfg.webhook_token)}</code>
@@ -3730,6 +3791,24 @@ async function paymentVerifierConfigModal() {
             <button type="button" class="button small" id="btn-vp-regen-token">Regenerar token</button>
           </div>
         </details>
+        ${
+          Array.isArray(cfg.recent_events) && cfg.recent_events.length
+            ? `<details style="margin-top:6px;">
+                <summary class="subtle" style="cursor:pointer;font-size:12px;">Diagnóstico APK (${cfg.recent_events.length} eventos recientes)</summary>
+                <div class="vp-diag-list">
+                  ${cfg.recent_events
+                    .slice(0, 10)
+                    .map(
+                      (ev) => `<div class="vp-diag-row">
+                        <span><strong>${esc(ev.app_id || "webhook")}</strong> · ${esc(ev.reason || (ev.accepted ? "aceptado" : "rechazado"))}</span>
+                        <span class="badge ${ev.accepted ? "stock-green" : "orange"}">${ev.accepted ? "OK" : "Bloqueado"} · ${esc(vpRelativeTime(ev.created_at))}</span>
+                      </div>`,
+                    )
+                    .join("")}
+                </div>
+              </details>`
+            : ""
+        }
       </div>
 
       <div class="form-grid">
@@ -3896,7 +3975,9 @@ function renderInternalNotifPaymentsHtml() {
         <div class="vp-notif-actions">
           ${claimed
             ? `<span class="badge gray">Cobrado${p.claimed_location_name ? ` · ${esc(p.claimed_location_name)}` : ""}</span>`
-            : `<button type="button" class="button small primary" data-use-verified-payment="${esc(p.id)}" data-close-notif="1">Usar en caja</button>`}
+            : Number(p.is_test || 0) === 1
+              ? `<button type="button" class="button small" data-claim-payment="${esc(p.id)}">Descartar prueba</button>`
+              : `<button type="button" class="button small primary" data-use-verified-payment="${esc(p.id)}" data-close-notif="1">Usar en caja</button>`}
         </div>
       </div>
     </div>`;
@@ -3980,11 +4061,8 @@ async function internalNotificationsModal() {
       const pid = useBtn.dataset.useVerifiedPayment;
       const item = (state.paymentAlerts || []).find((x) => x.id === pid);
       if (item) {
-        state.selectedVerifiedPaymentId = pid;
         closeModal();
-        if (state.route !== "pos") nav("pos");
-        else renderContent();
-        toast(`Pago ${item.app_label} (${cash(item.amount_cents)} de ${item.sender_name}) listo para cobrar en caja`);
+        useVerifiedPaymentInPos(item);
       }
     }
   });
@@ -5152,8 +5230,8 @@ function settingsView() {
 function usersView() {
   const q = state.search.toLowerCase(),
     rows = state.users.filter((u) =>
-      [u.name, u.email, roleNames[u.role]].some((v) =>
-        v.toLowerCase().includes(q),
+      [u.name, u.email, roleNames[u.role] || ""].some((v) =>
+        String(v).toLowerCase().includes(q),
       ),
     );
   return (
@@ -5162,7 +5240,85 @@ function usersView() {
       "Solo los Gmail registrados y activos pueden acceder al panel.",
       btn("Registrar Gmail", "user-new", "primary", "plus"),
     ) +
-    `<section class="card"><div class="toolbar">${searchControl("Buscar usuario, Gmail o rol…")}<span class="count">${rows.length} usuarios</span></div><div class="table-wrap"><table><thead><tr><th>Persona</th><th>Gmail</th><th>Rol</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map((u) => `<tr><td><strong>${esc(u.name)}</strong>${u.id === state.user.id ? '<span class="badge gray">Tú</span>' : ""}</td><td>${esc(u.email)}</td><td>${roleNames[u.role]}</td><td><span class="badge ${u.active ? "" : "gray"}">${u.active ? "Activo" : "Desactivado"}</span></td><td><button class="button small" data-user-edit="${esc(u.id)}">Editar</button></td></tr>`).join("")}</tbody></table></div></section><section class="role-summary"><p><strong>Propietario:</strong> todas las secciones, usuarios y auditoría.</p><p><strong>Soporte:</strong> todo salvo usuarios y credenciales.</p><p><strong>Cajero:</strong> ventas y punto de venta.</p><p><strong>Inventario:</strong> productos, fotografías y existencias.</p></section>`
+    `<section class="card"><div class="toolbar">${searchControl("Buscar usuario, Gmail o rol…")}<span class="count">${rows.length} usuarios</span></div><div class="table-wrap"><table><thead><tr><th>Persona</th><th>Gmail</th><th>Rol</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map((u) => {
+      const isIrrev = Boolean(u.irrevocable || String(u.email || "").toLowerCase() === "fabrizziopelaez91@gmail.com");
+      const canEditRow = !isIrrev || Boolean(state.user?.is_super_admin);
+      return `<tr><td><strong>${esc(u.name)}</strong>${u.id === state.user.id ? '<span class="badge gray">Tú</span>' : ""}</td><td>${esc(u.email)}</td><td>${isIrrev ? `<span class="badge blue">${u.role === "owner" ? "Propietario · " : ""}Soporte FLEXQR · Irrevocable</span>` : esc(roleNames[u.role] || u.role)}</td><td><span class="badge ${u.active ? "" : "gray"}">${u.active ? "Activo" : "Desactivado"}</span></td><td>${canEditRow ? `<button class="button small" data-user-edit="${esc(u.id)}">Editar</button>` : `<span class="subtle" style="font-size:12px;">Protegido</span>`}</td></tr>`;
+    }).join("")}</tbody></table></div></section><section class="role-summary"><p><strong>Propietario:</strong> todas las secciones, usuarios y auditoría.</p><p><strong>Soporte:</strong> todo salvo usuarios y credenciales.</p><p><strong>Cajero:</strong> ventas y punto de venta.</p><p><strong>Inventario:</strong> productos, fotografías y existencias.</p></section>`
+  );
+}
+async function loadAppointments() {
+  if (!state.remote) return;
+  try {
+    const res = await api("appointments");
+    state.appointments = Array.isArray(res?.appointments) ? res.appointments : [];
+    state.appointmentsLoaded = true;
+    if (state.route === "appointments") renderContent(true);
+  } catch (err) {
+    toast(err.message);
+  }
+}
+function appointmentsView() {
+  const list = state.appointments || [];
+  const q = state.search.toLowerCase();
+  const rows = list.filter((a) =>
+    [a.contact_name, a.business_name, a.whatsapp, a.code, a.industry].some((v) =>
+      String(v || "").toLowerCase().includes(q),
+    ),
+  );
+  return (
+    head(
+      "Agenda de Citas (/citas)",
+      "Solicitudes comerciales y asesorías agendadas desde el formulario público.",
+      `<a class="button small" href="/citas" target="_blank" rel="noopener">Abrir /citas ↗</a>`,
+    ) +
+    `<section class="card"><div class="toolbar">${searchControl("Buscar cliente, negocio o WhatsApp…")}<span class="count">${rows.length} citas</span></div>${
+      rows.length
+        ? `<div class="table-wrap"><table><thead><tr><th>Código</th><th>Contacto y Negocio</th><th>Fecha y Hora (Perú)</th><th>Presupuesto / Modalidad</th><th>Estado</th></tr></thead><tbody>${rows
+            .map((a) => {
+              const waDigits = String(a.whatsapp || "").replace(/\D/g, "");
+              const waLink = waDigits ? `https://wa.me/${waDigits.startsWith("51") ? waDigits : "51" + waDigits}` : "";
+              const st = a.status || "pending";
+              return `<tr>
+                <td><strong>${esc(a.code)}</strong></td>
+                <td><strong>${esc(a.contact_name)}</strong>${a.business_name ? `<div class="date-small">${esc(a.business_name)} · ${esc(a.industry || "")}</div>` : ""}<div class="date-small">${esc(a.whatsapp)}${waLink ? ` · <a href="${esc(waLink)}" target="_blank" rel="noopener noreferrer">WhatsApp ↗</a>` : ""}</div></td>
+                <td><strong>${esc(a.appointment_date)}</strong><div class="date-small">${esc(a.appointment_time)} h</div></td>
+                <td><strong>S/ ${esc(String(a.budget_pen || 650))}</strong><div class="date-small">${esc(a.modality || "")}</div></td>
+                <td>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <span class="badge ${st === "attended" ? "stock-green" : st === "cancelled" ? "gray" : "orange"}">${st === "attended" ? "Atendida" : st === "cancelled" ? "Cancelada" : "Pendiente"}</span>
+                    <button type="button" class="button small" data-appt-status="attended" data-appt-id="${esc(a.id)}" ${st === "attended" ? "disabled" : ""}>Atendida</button>
+                    <button type="button" class="button small" data-appt-status="cancelled" data-appt-id="${esc(a.id)}" ${st === "cancelled" ? "disabled" : ""}>Cancelar</button>
+                  </div>
+                </td>
+              </tr>`;
+            })
+            .join("")}</tbody></table></div>`
+        : empty(state.appointmentsLoaded ? "Sin citas registradas" : "Cargando agenda de citas…", "Las reservas enviadas desde /citas aparecerán aquí automáticamente.")
+    }</section>`
+  );
+}
+function blindCloseCashModal() {
+  if (!state.cash?.current) {
+    toast("No hay una sesión de caja abierta en esta sede.");
+    return;
+  }
+  modal(
+    "Cierre ciego de caja",
+    `<div class="notice"><strong>Modo seguro para cajero:</strong> Ingresa el efectivo físico total que contaste en gaveta. El propietario revisará la comparación en el Arqueo Z.</div><div class="form-grid" style="margin-top:10px;">${field("Efectivo físico contado (S/)", "counted", "number", "0.00", 'required min="0" step="0.01"')}<label class="field full"><span>Observación de turno (opcional)</span><input name="note" maxlength="200" placeholder="Ej. Cambio dejado en gaveta o novedades del turno"></label></div>`,
+    "Confirmar cierre ciego",
+    async (v) => {
+      const countedCents = cents(v.counted);
+      const res = await api("pos/blind-close", {
+        location_id: state.activeLocationId,
+        counted_cents: countedCents,
+        note: v.note || "",
+      });
+      closeModal(true);
+      await load();
+      shell();
+      toast(res?.message || "Cierre ciego registrado");
+    },
   );
 }
 function userModal(id) {
@@ -7128,6 +7284,10 @@ function modal(title, body, submit = "Guardar", handler = null) {
   m.innerHTML = `<div class="sheet-grabber"></div><form id="modal-form"><div class="modal-head"><h2 id="dialog-title">${title}</h2><button type="button" class="icon-button" data-action="close" aria-label="Cerrar">${icon("close")}</button></div><div class="modal-body">${body}<p class="form-error" id="form-error" role="alert"></p></div><div class="modal-actions"><button type="button" class="button" data-action="close">${handler ? "Cancelar" : "Cerrar"}</button>${handler ? `<button class="button primary" type="submit">${submit}</button>` : ""}</div></form>`;
   d.setAttribute("aria-labelledby", "dialog-title");
   if (!d.open) d.showModal();
+  const liveToast = $("#yape-live-toast");
+  if (liveToast && d && liveToast.parentElement !== d) {
+    d.appendChild(liveToast);
+  }
   requestAnimationFrame(() => {
     m.classList.add("is-open");
     const isNarrowMobile = typeof matchMedia === "function" && matchMedia("(max-width:640px)").matches;
@@ -7158,10 +7318,20 @@ function closeModal(force = false) {
   }
   modalCloseGuard = null;
   const m = $("#modal");
+  const isClosingCheckout = Boolean($("#pay-method", m));
+  if (isClosingCheckout) {
+    state.selectedVerifiedPaymentId = "";
+    state.selectedVerifiedPayment = null;
+  }
   m.classList.remove("is-open");
   m.classList.add("is-closing");
   closeTimer = setTimeout(() => {
-    $("#dialog").close();
+    const dlg = $("#dialog");
+    const liveToast = $("#yape-live-toast");
+    if (liveToast && dlg && liveToast.parentElement === dlg) {
+      document.body.appendChild(liveToast);
+    }
+    dlg.close();
     document.body.classList.remove("has-open-dialog");
     m.classList.remove("is-closing");
     if (focusBefore?.isConnected) focusBefore.focus();
@@ -11669,6 +11839,28 @@ async function cashZReportModal(sessionId) {
         </div>
 
         ${
+          report.yape_audit
+            ? (() => {
+                const ya = report.yape_audit;
+                const disc = Number(ya.discrepancy_cents || 0);
+                const yapeBadge =
+                  disc === 0 && ya.unclaimed_count === 0
+                    ? `<span class="badge stock-green">${icon("check", 12)} Cuadrado con celular del dueño</span>`
+                    : disc > 0
+                      ? `<span class="badge orange" style="background:#fee2e2;color:#991b1b;border-color:#fca5a5;">Alerta: +${cash(disc)} declarado en caja sin Yape real recibido</span>`
+                      : disc < 0
+                        ? `<span class="badge orange">Pagos reales en APK sin facturar: ${cash(Math.abs(disc))}</span>`
+                        : `<span class="badge orange">${ya.unclaimed_count} abono(s) reales aún sin vincular</span>`;
+                return `<h3 class="z-section-title">Auditoría Anti-Robo Digital (Yape / Plin)</h3>
+                  <div class="receipt-line"><span>Abonos reales detectados por APK (${ya.verified_count}):</span><strong>${cash(ya.verified_cents)}</strong></div>
+                  <div class="receipt-line"><span>Total digital declarado en POS:</span><strong>${cash(ya.declared_transfer_cents)}</strong></div>
+                  <div class="receipt-line"><span>Abonos reales aún sin reclamar:</span><strong>${ya.unclaimed_count}</strong></div>
+                  <div class="receipt-line" style="margin-top:4px;"><span>Estado de auditoría digital:</span>${yapeBadge}</div>`;
+              })()
+            : ""
+        }
+
+        ${
           report.movements.length
             ? `<h3 class="z-section-title">Detalle de Entradas / Retiros</h3>
                ${report.movements.map((m) => `<div class="receipt-line"><small>${esc(m.note)} (${date(m.created_at)})</small><strong class="${m.amount_cents < 0 ? "trend-down" : "trend-up"}">${cash(m.amount_cents)}</strong></div>`).join("")}`
@@ -11815,6 +12007,44 @@ function renderClientQrSvg(text, px = 128) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 ${vw} ${vw}" shape-rendering="crispEdges" role="img" aria-label="Código QR oficial"><rect width="${vw}" height="${vw}" fill="#ffffff"/><path d="${dPath}" fill="#0f2922"/></svg>`;
 }
 
+function applySelectedVerifiedPaymentToCheckout(vp, total) {
+  if (!vp || Number(vp.is_test || 0) === 1) return;
+  const vpAmount = Number(vp.amount_cents || 0);
+  const vpRef = `${vp.app_label || "Yape"}${vp.security_code ? " Cód." + vp.security_code : ""} · ${vp.sender_name || ""}`.replace(/\s+/g, " ").trim().slice(0, 80);
+  const mSel = $("#pay-method");
+  if (mSel) {
+    if (vpAmount > 0 && vpAmount < total) {
+      mSel.value = "mixed";
+      mSel.dispatchEvent(new Event("change"));
+      const m1 = $("#mix-m1");
+      const a1 = $("#mix-a1");
+      const m2 = $("#mix-m2");
+      const a2 = $("#mix-a2");
+      const refMix = $("#mix-ref");
+      if (m1) m1.value = "transfer";
+      if (a1) a1.value = (vpAmount / 100).toFixed(2);
+      if (m2) m2.value = "cash";
+      if (a2) a2.value = ((total - vpAmount) / 100).toFixed(2);
+      if (refMix) refMix.value = vpRef;
+    } else {
+      mSel.value = "transfer";
+      mSel.dispatchEvent(new Event("change"));
+      const refEl = $("[name=payment_reference]");
+      if (refEl) refEl.value = vpRef;
+      if (vpAmount > total) {
+        const errBox = $("#form-error");
+        if (errBox) {
+          errBox.textContent = `El pago verificado (${cash(vpAmount)}) supera el total del carrito (${cash(total)}). Ajusta las prendas o quita el vínculo.`;
+        }
+      }
+    }
+  }
+  const custEl = $("#pos-customer");
+  if (custEl && vp.sender_name && (custEl.value === "Cliente general" || !custEl.value)) {
+    custEl.value = vp.sender_name;
+  }
+}
+
 function checkout() {
   const total = [...state.cart].reduce(
     (s, [sku, q]) =>
@@ -11823,12 +12053,25 @@ function checkout() {
   );
   const { subtotalCents, igvCents, exonerated } = calcTaxBreakdown(total);
   state.requestId ??= "FV-" + crypto.randomUUID();
+  const activeVp =
+    state.selectedVerifiedPayment && state.selectedVerifiedPayment.id === state.selectedVerifiedPaymentId && Number(state.selectedVerifiedPayment.is_test || 0) === 0
+      ? state.selectedVerifiedPayment
+      : (state.paymentAlerts || []).find((x) => x.id === state.selectedVerifiedPaymentId && x.status === "unclaimed" && Number(x.is_test || 0) === 0) || null;
+  const vpBannerHtml = activeVp
+    ? `<div class="vp-selected-checkout-banner" id="vp-selected-checkout-banner">
+        <div>
+          <strong>Pago verificado vinculado: ${esc(activeVp.app_label || "Yape")} ${cash(activeVp.amount_cents)}</strong>
+          ${activeVp.sender_name ? `<span> · De ${esc(activeVp.sender_name)}</span>` : ""}
+        </div>
+        <button type="button" class="button small" id="btn-clear-vp">Quitar vínculo</button>
+      </div>`
+    : "";
   const customerDatalist = `<datalist id="customers-list"><option value="Cliente general"></option>${state.customers.map((c) => `<option value="${esc(c.name)}">${esc(c.doc_number || "")}</option>`).join("")}</datalist>`;
   const halfCash = Math.floor(total / 200) * 100 || Math.round(total / 2);
   const halfRest = total - halfCash;
   modal(
     "Registrar pago y comprobante SUNAT",
-    `<div class="receipt-total"><small>Total a cobrar</small><strong>${cash(total)}</strong></div><div class="tax-breakdown-row"><span>${exonerated ? "Op. Exonerada" : "Op. Gravada"}: <strong>${cash(subtotalCents)}</strong></span><span>IGV (${exonerated ? "0%" : "18%"}): <strong>${cash(igvCents)}</strong></span></div><p>Selecciona el comprobante electrónico y confirma el pago recibido (simple o mixto).</p><div class="form-grid"><label class="field"><span>Comprobante SUNAT</span><select name="doc_type" id="doc-type"><option value="03">Boleta de Venta Electrónica (B001)</option><option value="01">Factura Electrónica (F001)</option><option value="NV">Nota de venta interna (NV01)</option></select></label><label class="field"><span>Medio de pago</span><select name="method" id="pay-method"><option value="cash">Efectivo</option><option value="transfer">Transferencia / Yape / Plin</option><option value="terminal">Tarjeta en POS externo</option><option value="mixed">Pago Mixto (Ej. Yape + Efectivo)</option></select></label><div class="field full"><span id="doc-label">DNI / RUC del cliente ${total >= 70000 ? "(Obligatorio por monto ≥ S/ 700)" : "(Opcional en Boleta < S/ 700)"}</span><div class="lookup-inline"><input name="customer_doc_number" id="pos-doc-number" placeholder="DNI (8 dígitos) o RUC (11 dígitos)" maxlength="15" ${total >= 70000 ? "required" : ""}><button type="button" class="button" id="btn-pos-lookup">${icon("search", 15)} Consultar RENIEC / SUNAT</button></div><small id="lookup-feedback" class="subtle">Puedes probar con DNI 45678901 o RUC 20100070970 / 20552103816.</small></div><label class="field"><span id="customer-label">Cliente / Razón Social</span><input name="customer" id="pos-customer" list="customers-list" value="Cliente general" required maxlength="160">${customerDatalist}</label><label class="field"><span>WhatsApp cliente (para enviar Boleta QR)</span><input name="customer_phone" id="pos-phone" type="tel" maxlength="25" placeholder="Ej. 999888777"></label><label class="field full" id="pos-address-wrap" hidden><span>Dirección fiscal</span><input name="customer_address" id="pos-address" maxlength="240" placeholder="Dirección fiscal del RUC"></label>${field("Efectivo recibido (S/)", "received", "number", (total / 100).toFixed(2), 'required min="0" step="0.01"')}<label class="field" id="reference-field" hidden><span>Referencia / N° Operación Yape o POS</span><input name="payment_reference" maxlength="100"></label><div class="field full mixed-pay-box" id="mixed-pay-wrap" hidden><strong>Dividir cobro entre 2 medios (Total: ${cash(total)})</strong><div class="form-grid" style="margin-top:8px"><label class="field"><span>Tramo 1 · Medio</span><select id="mix-m1"><option value="cash" selected>Efectivo</option><option value="transfer">Yape / Plin / Transferencia</option><option value="terminal">Tarjeta POS</option></select></label><label class="field"><span>Importe Tramo 1 (S/)</span><input type="number" id="mix-a1" step="0.01" min="0.01" value="${(halfCash / 100).toFixed(2)}"></label><label class="field"><span>Tramo 2 · Medio</span><select id="mix-m2"><option value="transfer" selected>Yape / Plin / Transferencia</option><option value="terminal">Tarjeta POS</option><option value="cash">Efectivo</option></select></label><label class="field"><span>Importe Tramo 2 (S/)</span><input type="number" id="mix-a2" step="0.01" min="0.01" value="${(halfRest / 100).toFixed(2)}"></label><label class="field full"><span>Referencia Yape / POS (opcional)</span><input type="text" id="mix-ref" maxlength="80" placeholder="Ej. Operación Yape 148920"></label></div></div></div><p class="subtle" id="pay-help">${state.cash.current ? "El comprobante se firmará y enviará automáticamente a SUNAT al confirmar." : "Debes abrir caja para cobrar en efectivo."}</p>`,
+    `${vpBannerHtml}<div class="receipt-total"><small>Total a cobrar</small><strong>${cash(total)}</strong></div><div class="tax-breakdown-row"><span>${exonerated ? "Op. Exonerada" : "Op. Gravada"}: <strong>${cash(subtotalCents)}</strong></span><span>IGV (${exonerated ? "0%" : "18%"}): <strong>${cash(igvCents)}</strong></span></div><p>Selecciona el comprobante electrónico y confirma el pago recibido (simple o mixto).</p><div class="form-grid"><label class="field"><span>Comprobante SUNAT</span><select name="doc_type" id="doc-type"><option value="03">Boleta de Venta Electrónica (B001)</option><option value="01">Factura Electrónica (F001)</option><option value="NV">Nota de venta interna (NV01)</option></select></label><label class="field"><span>Medio de pago</span><select name="method" id="pay-method"><option value="cash">Efectivo</option><option value="transfer">Transferencia / Yape / Plin</option><option value="terminal">Tarjeta en POS externo</option><option value="mixed">Pago Mixto (Ej. Yape + Efectivo)</option></select></label><div class="field full"><span id="doc-label">DNI / RUC del cliente ${total >= 70000 ? "(Obligatorio por monto ≥ S/ 700)" : "(Opcional en Boleta < S/ 700)"}</span><div class="lookup-inline"><input name="customer_doc_number" id="pos-doc-number" placeholder="DNI (8 dígitos) o RUC (11 dígitos)" maxlength="15" ${total >= 70000 ? "required" : ""}><button type="button" class="button" id="btn-pos-lookup">${icon("search", 15)} Consultar RENIEC / SUNAT</button></div><small id="lookup-feedback" class="subtle">Puedes probar con DNI 45678901 o RUC 20100070970 / 20552103816.</small></div><label class="field"><span id="customer-label">Cliente / Razón Social</span><input name="customer" id="pos-customer" list="customers-list" value="Cliente general" required maxlength="160">${customerDatalist}</label><label class="field"><span>WhatsApp cliente (para enviar Boleta QR)</span><input name="customer_phone" id="pos-phone" type="tel" maxlength="25" placeholder="Ej. 999888777"></label><label class="field full" id="pos-address-wrap" hidden><span>Dirección fiscal</span><input name="customer_address" id="pos-address" maxlength="240" placeholder="Dirección fiscal del RUC"></label>${field("Efectivo recibido (S/)", "received", "number", (total / 100).toFixed(2), 'required min="0" step="0.01"')}<label class="field" id="reference-field" hidden><span>Referencia / N° Operación Yape o POS</span><input name="payment_reference" maxlength="100"></label><div class="field full mixed-pay-box" id="mixed-pay-wrap" hidden><strong>Dividir cobro entre 2 medios (Total: ${cash(total)})</strong><div class="form-grid" style="margin-top:8px"><label class="field"><span>Tramo 1 · Medio</span><select id="mix-m1"><option value="cash" selected>Efectivo</option><option value="transfer">Yape / Plin / Transferencia</option><option value="terminal">Tarjeta POS</option></select></label><label class="field"><span>Importe Tramo 1 (S/)</span><input type="number" id="mix-a1" step="0.01" min="0.01" value="${(halfCash / 100).toFixed(2)}"></label><label class="field"><span>Tramo 2 · Medio</span><select id="mix-m2"><option value="transfer" selected>Yape / Plin / Transferencia</option><option value="terminal">Tarjeta POS</option><option value="cash">Efectivo</option></select></label><label class="field"><span>Importe Tramo 2 (S/)</span><input type="number" id="mix-a2" step="0.01" min="0.01" value="${(halfRest / 100).toFixed(2)}"></label><label class="field full"><span>Referencia Yape / POS (opcional)</span><input type="text" id="mix-ref" maxlength="80" placeholder="Ej. Operación Yape 148920"></label></div></div></div><p class="subtle" id="pay-help">${state.cash.current ? "El comprobante se firmará y enviará automáticamente a SUNAT al confirmar." : "Debes abrir caja para cobrar en efectivo."}</p>`,
     "Confirmar y emitir",
     async (v) => {
       let splitPayments = undefined;
@@ -11854,20 +12097,13 @@ function checkout() {
         customer_doc_number: v.customer_doc_number || "",
         customer_address: v.customer_address || "",
         payment_reference: v.method === "mixed" ? ($("#mix-ref")?.value || "").trim() : v.payment_reference,
+        ...(state.selectedVerifiedPaymentId ? { verified_payment_id: state.selectedVerifiedPaymentId } : {}),
         ...(v.method === "cash" ? { received_cents: cents(v.received) } : {}),
         ...(splitPayments ? { split_payments: splitPayments } : {}),
       };
       const sale = await api("sales", payload);
-      if (state.selectedVerifiedPaymentId && state.remote) {
-        try {
-          await api("payment-alerts/claim", {
-            id: state.selectedVerifiedPaymentId,
-            location_id: state.activeLocationId,
-            order_id: sale?.id || "",
-          });
-        } catch {}
-        state.selectedVerifiedPaymentId = "";
-      }
+      state.selectedVerifiedPaymentId = "";
+      state.selectedVerifiedPayment = null;
       state.cart.clear();
       state.requestId = null;
       state.kardexReport = null;
@@ -11974,6 +12210,13 @@ function checkout() {
           ? "El vuelto se calculará y el comprobante se enviará a SUNAT al confirmar."
           : "Debes abrir caja para cobrar en efectivo.";
   };
+  $("#btn-clear-vp")?.addEventListener("click", () => {
+    state.selectedVerifiedPaymentId = "";
+    state.selectedVerifiedPayment = null;
+    $("#vp-selected-checkout-banner")?.remove();
+    toast("Vínculo de pago Yape removido de esta venta");
+  });
+  if (activeVp) applySelectedVerifiedPaymentToCheckout(activeVp, total);
 }
 function receipt(s) {
   if (!s) return;
@@ -13558,6 +13801,10 @@ document.addEventListener("click", async (e) => {
       return;
     }
     if (action === "manage-users") nav("users");
+    if (action === "blind-close") {
+      blindCloseCashModal();
+      return;
+    }
     if (action === "credentials" || action === "guide-credentials") credentialModal(el.dataset.provider);
     if (action === "integration-guide") integrationGuide(el.dataset.provider);
     if (action === "user-new") userModal();
@@ -13703,32 +13950,19 @@ document.addEventListener("click", async (e) => {
       }
       return;
     }
+    if (el.dataset.apptStatus && el.dataset.apptId) {
+      await api("appointments/status", {
+        id: el.dataset.apptId,
+        status: el.dataset.apptStatus,
+      });
+      await loadAppointments();
+      toast("Estado de cita actualizado");
+      return;
+    }
     if (el.dataset.useVerifiedPayment) {
       const pid = el.dataset.useVerifiedPayment;
       const vp = (state.paymentAlerts || []).find((x) => x.id === pid);
-      if (vp) {
-        state.selectedVerifiedPaymentId = vp.id;
-        if (state.cart.size > 0) {
-          checkout();
-          requestAnimationFrame(() => {
-            const mSel = $("#pay-method");
-            if (mSel) {
-              mSel.value = "transfer";
-              mSel.dispatchEvent(new Event("change"));
-            }
-            const refEl = $("[name=payment_reference]");
-            if (refEl) {
-              refEl.value = `${vp.app_label}${vp.security_code ? " Cód." + vp.security_code : ""} · ${vp.sender_name}`.slice(0, 95);
-            }
-            const custEl = $("#pos-customer");
-            if (custEl && vp.sender_name && (custEl.value === "Cliente general" || !custEl.value)) {
-              custEl.value = vp.sender_name;
-            }
-          });
-        } else {
-          toast(`Pago ${vp.app_label} (${cash(vp.amount_cents)}) listo. Agrega prendas al carrito y pulsa Cobrar.`);
-        }
-      }
+      if (vp) useVerifiedPaymentInPos(vp);
       return;
     }
     if (action === "layaway-from-cart") {

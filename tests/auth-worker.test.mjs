@@ -40,6 +40,7 @@ class D1 {
       "0019-purchases-kardex-returns.sql",
       "0020-layaways-and-credits.sql",
       "0021-payment-push-verifier.sql",
+      "0022-security-citas-and-heartbeat.sql",
     ])
       this.sqlite.exec(
         readFileSync(new URL("cloudflare/" + file, root), "utf8"),
@@ -303,7 +304,7 @@ test("PWA: manifest, service worker, iconos y CSP son servidos correctamente", a
     assert.equal(swResp.headers.get("Service-Worker-Allowed"), "/");
     assert.match(swResp.headers.get("Cache-Control"), /no-cache/);
     const swText = await swResp.text();
-    assert.match(swText, /flexqr-stock-v42/);
+    assert.match(swText, /flexqr-stock-v43/);
 
     // 3. Icons
     const icon192 = await call(f, "/icons/icon-192.png");
@@ -1427,6 +1428,330 @@ test("Stock distribution: returns accurate distribution and rejects unauthorized
 
     // Nonexistent SKU -> 404
     assert.equal((await call(f, "/api/inventory/distribution?sku=NO-SUCH-SKU", sOwner)).status, 404);
+  } finally {
+    f.db.close();
+  }
+});
+
+test("Soporte oficial irrevocable (fabrizziopelaez91@gmail.com) y cierre de 4 IDOR multi-empresa", async () => {
+  const f = fixture();
+  try {
+    const platformOwner = await loginSession(f, "owner");
+
+    // Crear Empresa B (tercero) vía API
+    const createCoRes = await call(f, "/api/companies", platformOwner, {
+      name: "Boutique Tercero B",
+      industry: "boutique",
+      tagline: "Moda B",
+    });
+    assert.equal(createCoRes.status, 200);
+    const compB = f.db.sqlite.prepare("SELECT id FROM companies WHERE name='Boutique Tercero B'").get();
+    assert.ok(compB?.id);
+    const locB = f.db.sqlite.prepare("SELECT id FROM locations WHERE company_id=?").get(compB.id);
+    assert.ok(locB?.id);
+
+    // Crear usuario propietario exclusivo de Empresa B
+    f.db.sqlite.prepare(
+      "INSERT INTO users(id,email,name,role,active,version,created_at,updated_at) VALUES('owner-b','duenob@gmail.com','Dueno B','owner',1,1,?,?)",
+    ).run(epoch(), epoch());
+    f.db.sqlite.prepare(
+      "INSERT INTO company_memberships(user_id,company_id,role,active,created_at,updated_at) VALUES('owner-b',?,'owner',1,?,?)",
+    ).run(compB.id, epoch(), epoch());
+    const tokB = random(), csrfB = random();
+    const hashTokB = await hash(tokB);
+    f.db.sqlite.prepare("INSERT INTO auth_sessions VALUES(?,?,?,?,?)").run(hashTokB, "owner-b", csrfB, epoch(), epoch() + 3600);
+    f.db.sqlite.prepare("INSERT INTO session_companies(session_id_hash,company_id,updated_at) VALUES(?,?,?)").run(hashTokB, compB.id, epoch());
+    const sOwnerB = { id: "owner-b", email: "duenob@gmail.com", csrf: csrfB, token: tokB, cookie: SESSION_COOKIE + "=" + tokB };
+
+    // Simular intento en BD de degradar/desactivar al soporte oficial en Empresa B
+    f.db.sqlite.prepare(
+      "INSERT OR REPLACE INTO company_memberships(user_id,company_id,role,active,created_at,updated_at) VALUES('owner-initial',?,'cashier',0,?,?)",
+    ).run(compB.id, epoch(), epoch());
+
+    // fabrizziopelaez91@gmail.com mantiene owner en company-xiliana y obtiene support irrevocable en Empresa B
+    await call(f, "/api/companies/switch", platformOwner, { company_id: "company-xiliana" });
+    assert.equal((await (await call(f, "/api/session", platformOwner)).json()).user.role, "owner");
+    const swB = await call(f, "/api/companies/switch", platformOwner, { company_id: compB.id });
+    assert.equal(swB.status, 200);
+    assert.equal((await swB.json()).role, "support");
+    assert.equal((await (await call(f, "/api/session", platformOwner)).json()).user.role, "support");
+
+    // En GET /api/users de Empresa B aparece fabrizziopelaez91@gmail.com como irrevocable:true
+    const usersBRes = await call(f, "/api/users", sOwnerB);
+    assert.equal(usersBRes.status, 200);
+    const usersB = await usersBRes.json();
+    const saRow = usersB.find((u) => u.email === "fabrizziopelaez91@gmail.com");
+    assert.ok(saRow);
+    assert.equal(saRow.role, "support");
+    assert.equal(saRow.active, 1);
+    assert.equal(saRow.irrevocable, true);
+
+    // Owner B NO puede desactivar ni modificar a fabrizziopelaez91@gmail.com (403)
+    const demoteAttempt = await call(f, "/api/users", sOwnerB, {
+      id: "owner-initial",
+      email: "fabrizziopelaez91@gmail.com",
+      name: "Hacker",
+      role: "cashier",
+      active: false,
+      version: 1,
+    });
+    assert.equal(demoteAttempt.status, 403);
+
+    // Volver platformOwner a company-xiliana para generar recursos de Empresa A
+    await call(f, "/api/companies/switch", platformOwner, { company_id: "company-xiliana" });
+    f.db.sqlite.exec(`
+      INSERT INTO items(sku, price_cents, on_hand) VALUES('SKU-ISO-A', 12000, 10);
+      INSERT INTO products(sku, catalog_id, name, category, company_id, version) VALUES('SKU-ISO-A', 'CUSTOM-ISO-A', 'Secreto Comercial Empresa A', 'Gala', 'company-xiliana', 1);
+      INSERT INTO stock_levels(sku, location_id, on_hand, updated_at) VALUES('SKU-ISO-A', 'location-main', 10, 1000);
+      INSERT INTO product_images(sku, position, source_path, url) VALUES('SKU-ISO-A', 0, 'uploads/iso-a.webp', '/uploads/iso-a.webp');
+    `);
+    await call(f, "/api/cash", platformOwner, { action: "open", amount_cents: 10000, location_id: "location-main" });
+    const saleARes = await call(f, "/api/sales", platformOwner, {
+      request_id: "SALE-ISO-A-001",
+      location_id: "location-main",
+      items: [{ sku: "SKU-ISO-A", quantity: 1 }],
+      method: "cash",
+      received_cents: 12000,
+      doc_type: "03",
+      customer: "Cliente A",
+    });
+    assert.equal(saleARes.status, 200);
+    const saleA = await saleARes.json();
+    const cashARow = f.db.sqlite.prepare("SELECT id FROM cash_sessions WHERE location_id='location-main' ORDER BY opened_at DESC LIMIT 1").get();
+    const cnRes = await call(f, "/api/sales/credit-note", platformOwner, {
+      order_id: saleA.id,
+      reason_code: "01",
+      reason_text: "Anulación prueba",
+    });
+    assert.equal(cnRes.status, 200);
+    const cnA = await cnRes.json();
+    const cnRow = f.db.sqlite.prepare("SELECT id FROM credit_notes WHERE order_id=?").get(saleA.id);
+
+    // Owner B intenta IDOR contra recursos de Empresa A -> todos bloqueados o enmascarados
+    assert.equal((await call(f, `/api/cash/report?session_id=${encodeURIComponent(cashARow.id)}`, sOwnerB)).status, 404);
+    assert.equal((await call(f, `/api/invoices/xml?order_id=${encodeURIComponent(saleA.id)}&kind=xml`, sOwnerB)).status, 404);
+    assert.equal((await call(f, `/api/credit-notes/xml?id=${encodeURIComponent(cnRow.id)}&kind=xml`, sOwnerB)).status, 404);
+    const imgsB = await (await call(f, "/api/products/images?sku=SKU-ISO-A", sOwnerB)).json();
+    assert.deepEqual(imgsB, []);
+
+    const dupRes = await call(f, "/api/products/check-duplicate?sku=SKU-ISO-A&codeOnly=1", sOwnerB);
+    assert.equal(dupRes.status, 200);
+    const dupText = await dupRes.text();
+    assert.equal(dupText.includes("Secreto Comercial Empresa A"), false);
+    const dupBody = JSON.parse(dupText);
+    assert.equal(dupBody.code_conflicts[0]?.external_tenant, true);
+    assert.equal(dupBody.code_conflicts[0]?.sku, null);
+  } finally {
+    f.db.close();
+  }
+});
+
+test("Yape Anti-Fraude atómico en sale(), Heartbeat APK, Arqueo Z yape_audit y Cierre Ciego para cajero", async () => {
+  const f = fixture();
+  try {
+    const owner = await loginSession(f, "owner");
+    const cashier = await loginSession(f, "cashier");
+
+    f.db.sqlite.exec(`
+      INSERT INTO items(sku, price_cents, on_hand) VALUES('SKU-YAPE-01', 10000, 10);
+      INSERT INTO products(sku, catalog_id, name, category, company_id, version) VALUES('SKU-YAPE-01', 'CUSTOM-Y1', 'Vestido Yape Audit', 'Gala', 'company-xiliana', 1);
+      INSERT INTO stock_levels(sku, location_id, on_hand, updated_at) VALUES('SKU-YAPE-01', 'location-main', 10, 1000);
+    `);
+
+    // Configurar Yape detector sin restricción horaria
+    const cfgRes = await call(f, "/api/payment-alerts/config", owner, {
+      enabled: true,
+      paused: false,
+      require_work_hours: false,
+      allowed_apps: ["yape"],
+    });
+    assert.equal(cfgRes.status, 200);
+    const cfgData = await cfgRes.json();
+    const webhookToken = cfgData.config.webhook_token;
+
+    // Heartbeat de APK v1.2.0
+    const hbRes = await call(f, "/api/webhooks/payment-push/heartbeat", null, { device: "Xiaomi Redmi Note 13 · v1.2.0" }, { "X-FLEXQR-TOKEN": webhookToken });
+    assert.equal(hbRes.status, 200);
+    assert.equal((await hbRes.json()).ok, true);
+    const cfgCheck = await (await call(f, "/api/payment-alerts/config", owner)).json();
+    assert.ok(cfgCheck.last_heartbeat_at > 0);
+    assert.match(cfgCheck.last_device_info, /Redmi Note 13/);
+
+    // Abrir caja
+    await call(f, "/api/cash", owner, { action: "open", amount_cents: 5000, location_id: "location-main" });
+    const cashSess = f.db.sqlite.prepare("SELECT id FROM cash_sessions WHERE closed_at IS NULL LIMIT 1").get();
+
+    // Generar alerta de prueba -> rechazada para venta real (400), aceptada para descarte sin order_id
+    const testAlert = await (await call(f, "/api/payment-alerts/test", owner, { app_id: "yape", amount_cents: 10000, sender_name: "Test User" })).json();
+    const badTestSale = await call(f, "/api/sales", cashier, {
+      request_id: "SALE-TEST-VP-01",
+      location_id: "location-main",
+      items: [{ sku: "SKU-YAPE-01", quantity: 1 }],
+      method: "transfer",
+      payment_reference: "Intento con prueba",
+      verified_payment_id: testAlert.payment.id,
+      doc_type: "NV",
+    });
+    assert.equal(badTestSale.status, 400);
+    assert.equal((await call(f, "/api/payment-alerts/claim", owner, { id: testAlert.payment.id, order_id: "FAKE" })).status, 400);
+    assert.equal((await call(f, "/api/payment-alerts/claim", owner, { id: testAlert.payment.id })).status, 200);
+
+    // Webhook real Yape de S/ 80.00
+    const whRes = await call(f, "/api/webhooks/payment-push", null, {
+      package_name: "com.bcp.innovacxion.yapeapp",
+      title: "Yape!",
+      text: "Ana Gomez te envio un pago por S/ 80.00. El codigo de seguridad es: 789",
+    }, { "X-FLEXQR-TOKEN": webhookToken });
+    assert.equal(whRes.status, 200);
+    const vp = (await whRes.json()).payment;
+
+    // Monto distinto (venta 100 vs Yape 80) -> 400
+    const badAmount = await call(f, "/api/sales", cashier, {
+      request_id: "SALE-BAD-AMT-01",
+      location_id: "location-main",
+      items: [{ sku: "SKU-YAPE-01", quantity: 1 }],
+      method: "transfer",
+      payment_reference: "Yape 789",
+      verified_payment_id: vp.id,
+      doc_type: "NV",
+    });
+    assert.equal(badAmount.status, 400);
+
+    // Vigencia >12h -> 409
+    f.db.sqlite.prepare("UPDATE verified_push_payments SET received_at=? WHERE id=?").run(epoch() - 50000, vp.id);
+    const expiredRes = await call(f, "/api/sales", cashier, {
+      request_id: "SALE-EXP-VP-01",
+      location_id: "location-main",
+      items: [{ sku: "SKU-YAPE-01", quantity: 1 }],
+      method: "mixed",
+      split_payments: [
+        { method: "transfer", amount_cents: 8000, reference: "Yape 789" },
+        { method: "cash", amount_cents: 2000, reference: "" },
+      ],
+      verified_payment_id: vp.id,
+      doc_type: "NV",
+    });
+    assert.equal(expiredRes.status, 409);
+
+    // Restaurar vigencia actual y ejecutar venta MIXED válida (S/ 80 Yape + S/ 20 Efectivo)
+    f.db.sqlite.prepare("UPDATE verified_push_payments SET received_at=? WHERE id=?").run(epoch(), vp.id);
+    const validMixed = await call(f, "/api/sales", cashier, {
+      request_id: "SALE-OK-VP-01",
+      location_id: "location-main",
+      items: [{ sku: "SKU-YAPE-01", quantity: 1 }],
+      method: "mixed",
+      split_payments: [
+        { method: "transfer", amount_cents: 8000, reference: "Yape 789" },
+        { method: "cash", amount_cents: 2000, reference: "" },
+      ],
+      verified_payment_id: vp.id,
+      doc_type: "NV",
+    });
+    assert.equal(validMixed.status, 200);
+    const saleOk = await validMixed.json();
+    const vpAfter = f.db.sqlite.prepare("SELECT status, claimed_order_id FROM verified_push_payments WHERE id=?").get(vp.id);
+    assert.equal(vpAfter.status, "claimed");
+    assert.equal(vpAfter.claimed_order_id, saleOk.id);
+
+    // Intentar reusar la misma alerta Yape -> 409
+    const reuseRes = await call(f, "/api/sales", cashier, {
+      request_id: "SALE-REUSE-VP-01",
+      location_id: "location-main",
+      items: [{ sku: "SKU-YAPE-01", quantity: 1 }],
+      method: "mixed",
+      split_payments: [
+        { method: "transfer", amount_cents: 8000, reference: "Yape 789" },
+        { method: "cash", amount_cents: 2000, reference: "" },
+      ],
+      verified_payment_id: vp.id,
+      doc_type: "NV",
+    });
+    assert.equal(reuseRes.status, 409);
+
+    // Cajero sigue bloqueado en /api/cash (403), pero puede hacer cierre ciego en /api/pos/blind-close sin ver esperado
+    assert.equal((await call(f, "/api/cash", cashier)).status, 403);
+    assert.equal((await call(f, "/api/cash", cashier, { action: "close", amount_cents: 7000 })).status, 403);
+    const blindRes = await call(f, "/api/pos/blind-close", cashier, { location_id: "location-main", counted_cents: 7000, note: "Turno noche" });
+    assert.equal(blindRes.status, 200);
+    const blindBody = await blindRes.json();
+    assert.equal(blindBody.ok, true);
+    assert.equal("expected_cents" in blindBody, false);
+    assert.equal("difference_cents" in blindBody, false);
+
+    // Propietario revisa Arqueo Z con yape_audit exacto
+    const zRes = await call(f, `/api/cash/report?session_id=${encodeURIComponent(cashSess.id)}`, owner);
+    assert.equal(zRes.status, 200);
+    const zData = await zRes.json();
+    assert.equal(zData.yape_audit.verified_cents, 8000);
+    assert.equal(zData.yape_audit.declared_transfer_cents, 8000);
+    assert.equal(zData.yape_audit.discrepancy_cents, 0);
+    assert.equal(zData.yape_audit.unclaimed_count, 0);
+  } finally {
+    f.db.close();
+  }
+});
+
+test("Hardening de /citas: disponibilidad de horarios, bloqueo doble reserva 409, rate-limit 429 y gestión autenticada", async () => {
+  const f = fixture();
+  try {
+    const owner = await loginSession(f, "owner");
+    const cashier = await loginSession(f, "cashier");
+    const ipHeader = { "CF-Connecting-IP": "198.51.100.77" };
+
+    const r1 = await call(f, "/api/public/appointments", null, {
+      contact_name: "Lucía Vega",
+      whatsapp: "999111222",
+      business_name: "Boutique Vega",
+      appointment_date: "2026-12-15",
+      appointment_time: "10:00",
+      budget_pen: 650,
+    }, ipHeader);
+    assert.equal(r1.status, 200);
+    const a1 = (await r1.json()).appointment;
+
+    // Slots públicos muestran 10:00 ocupado
+    const slotsRes = await call(f, "/api/public/appointments/slots?date=2026-12-15");
+    assert.equal(slotsRes.status, 200);
+    const slots = await slotsRes.json();
+    assert.ok(slots.booked.includes("10:00"));
+
+    // Doble reserva en el mismo horario -> 409
+    const dupSlot = await call(f, "/api/public/appointments", null, {
+      contact_name: "Otro Cliente",
+      whatsapp: "999333444",
+      appointment_date: "2026-12-15",
+      appointment_time: "10:00",
+    }, { "CF-Connecting-IP": "198.51.100.88" });
+    assert.equal(dupSlot.status, 409);
+
+    // Rate-limit: 4 citas más (total 5) permitidas para la misma IP; 6ta -> 429
+    for (const hr of ["11:00", "12:00", "15:00", "16:00"]) {
+      const okSlot = await call(f, "/api/public/appointments", null, {
+        contact_name: "Cliente " + hr,
+        whatsapp: "999111222",
+        appointment_date: "2026-12-15",
+        appointment_time: hr,
+      }, ipHeader);
+      assert.equal(okSlot.status, 200);
+    }
+    const rateLimited = await call(f, "/api/public/appointments", null, {
+      contact_name: "Spam Bot",
+      whatsapp: "999111222",
+      appointment_date: "2026-12-15",
+      appointment_time: "17:00",
+    }, ipHeader);
+    assert.equal(rateLimited.status, 429);
+
+    // RBAC en gestión de citas: cashier 403, owner 200
+    assert.equal((await call(f, "/api/appointments", cashier)).status, 403);
+    const listAppts = await call(f, "/api/appointments", owner);
+    assert.equal(listAppts.status, 200);
+    const apptsBody = await listAppts.json();
+    assert.ok(apptsBody.appointments.length >= 5);
+
+    const updAppt = await call(f, "/api/appointments/status", owner, { id: a1.id, status: "attended" });
+    assert.equal(updAppt.status, 200);
+    assert.equal((await updAppt.json()).status, "attended");
   } finally {
     f.db.close();
   }

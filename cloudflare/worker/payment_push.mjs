@@ -1,4 +1,4 @@
-import { epoch, fail, DEFAULT_COMPANY_ID, random } from "./auth.mjs";
+import { epoch, fail, DEFAULT_COMPANY_ID, random, isSuperAdminUser } from "./auth.mjs";
 import { all, first, mutate, companyOf, hasMultiCompany } from "./db.mjs";
 import { renderQrSvg } from "./qr_voucher.mjs";
 
@@ -54,6 +54,13 @@ export async function ensurePaymentPushSchema(db) {
       await db.prepare("ALTER TABLE locations ADD COLUMN geofence_radius_m INTEGER NOT NULL DEFAULT 150").run().catch(() => {});
     }
 
+    const cfgCols = (await db.prepare("SELECT name FROM pragma_table_info('payment_push_config')").all())?.results || [];
+    const cfgSet = new Set(cfgCols.map((c) => c.name));
+    if (cfgCols.length) {
+      if (!cfgSet.has("last_heartbeat_at")) await db.prepare("ALTER TABLE payment_push_config ADD COLUMN last_heartbeat_at INTEGER").run().catch(() => {});
+      if (!cfgSet.has("last_device_info")) await db.prepare("ALTER TABLE payment_push_config ADD COLUMN last_device_info TEXT DEFAULT ''").run().catch(() => {});
+    }
+
     const ddl = [
       `CREATE TABLE IF NOT EXISTS payment_push_config (
         company_id TEXT PRIMARY KEY,
@@ -66,8 +73,20 @@ export async function ensurePaymentPushSchema(db) {
         require_work_hours INTEGER NOT NULL DEFAULT 1 CHECK (require_work_hours IN (0, 1)),
         allowed_apps_json TEXT NOT NULL DEFAULT '["yape","interbank","bbva","bcp","scotiabank"]',
         default_location_id TEXT,
+        last_heartbeat_at INTEGER,
+        last_device_info TEXT DEFAULT '',
         updated_at INTEGER NOT NULL
       )`,
+      `CREATE TABLE IF NOT EXISTS payment_push_events (
+        id TEXT PRIMARY KEY,
+        company_id TEXT NOT NULL,
+        app_id TEXT NOT NULL DEFAULT '',
+        accepted INTEGER NOT NULL DEFAULT 0 CHECK (accepted IN (0, 1)),
+        reason TEXT NOT NULL DEFAULT '',
+        raw_summary TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_ppe_company_created ON payment_push_events(company_id, created_at DESC)`,
       `CREATE TABLE IF NOT EXISTS verified_push_payments (
         id TEXT PRIMARY KEY,
         company_id TEXT NOT NULL DEFAULT 'company-xiliana',
@@ -232,7 +251,7 @@ async function ensureCompanyPushConfig(db, companyId) {
   return row;
 }
 
-function formatConfigForOwner(env, row) {
+function formatConfigForOwner(env, row, recentEvents = []) {
   const origin = env.APP_ORIGIN || "https://stock.comunidadfortaleza.com";
   const webhookUrl = `${origin}/api/webhooks/payment-push`;
   const pairPayload = JSON.stringify({
@@ -258,17 +277,24 @@ function formatConfigForOwner(env, row) {
     allowed_apps: allowedApps,
     default_location_id: row.default_location_id || "",
     is_within_work_hours: isWithinWorkHoursLima(row),
+    last_heartbeat_at: row.last_heartbeat_at || null,
+    last_device_info: row.last_device_info || "",
+    recent_events: recentEvents,
     pair_qr_svg: renderQrSvg(pairPayload, 168),
     supported_apps: SUPPORTED_BANK_APPS,
   };
 }
 
 export async function getPaymentPushConfig(env, user) {
-  if (user.role !== "owner") fail(403, "Solo el propietario puede ver o vincular la APK de Yape / Bancos.");
+  if (user.role !== "owner" && !isSuperAdminUser(user)) fail(403, "Solo el propietario puede ver o vincular la APK de Yape / Bancos.");
   const db = env.XILIANA_DB;
   await ensurePaymentPushSchema(db);
-  const row = await ensureCompanyPushConfig(db, user);
-  return formatConfigForOwner(env, row);
+  const cid = companyOf(user);
+  const [row, events] = await Promise.all([
+    ensureCompanyPushConfig(db, cid),
+    all(db, "SELECT id,app_id,accepted,reason,raw_summary,created_at FROM payment_push_events WHERE company_id=? ORDER BY created_at DESC LIMIT 10", cid).catch(() => []),
+  ]);
+  return formatConfigForOwner(env, row, events || []);
 }
 
 export async function savePaymentPushConfig(env, user, p = {}) {
@@ -354,6 +380,36 @@ async function resolveLocationByGps(db, companyId, lat, lng, fallbackLocId = nul
   return { id: null, name: "", distance: null };
 }
 
+async function logPushEvent(db, cid, appId, accepted, reason, rawSummary, ts) {
+  try {
+    await db
+      .prepare("INSERT INTO payment_push_events(id,company_id,app_id,accepted,reason,raw_summary,created_at) VALUES(?,?,?,?,?,?,?)")
+      .bind(crypto.randomUUID(), cid, cleanStr(appId, 40), accepted ? 1 : 0, cleanStr(reason, 60), cleanStr(rawSummary, 120), ts)
+      .run();
+  } catch {}
+}
+
+export async function recordPaymentPushHeartbeat(env, request, body = {}) {
+  const db = env.XILIANA_DB;
+  await ensurePaymentPushSchema(db);
+  const token = cleanStr(request.headers.get("X-FLEXQR-TOKEN") || body.token, 120);
+  if (!token) fail(401, "Token de vinculación FLEXQR requerido.");
+  const cfg = await first(db, "SELECT company_id,enabled,paused FROM payment_push_config WHERE webhook_token = ? LIMIT 1", token);
+  if (!cfg) fail(401, "Token de vinculación inválido o revocado.");
+  const nowTs = epoch();
+  const deviceInfo = cleanStr(body.device || body.app_version || "Android APK", 120);
+  await db
+    .prepare("UPDATE payment_push_config SET last_heartbeat_at=?, last_device_info=? WHERE company_id=?")
+    .bind(nowTs, deviceInfo, cfg.company_id)
+    .run();
+  return {
+    ok: true,
+    enabled: Boolean(cfg.enabled),
+    paused: Boolean(cfg.paused),
+    server_time: nowTs,
+  };
+}
+
 export async function ingestPaymentPushWebhook(env, request, body = {}) {
   const db = env.XILIANA_DB;
   await ensurePaymentPushSchema(db);
@@ -362,11 +418,21 @@ export async function ingestPaymentPushWebhook(env, request, body = {}) {
 
   const cfg = await first(db, "SELECT * FROM payment_push_config WHERE webhook_token = ? LIMIT 1", token);
   if (!cfg) fail(401, "Token de vinculación inválido o revocado.");
-  if (!cfg.enabled) return { ok: true, accepted: false, reason: "verifier_disabled" };
-  if (cfg.paused) return { ok: true, accepted: false, reason: "verifier_paused" };
-
+  const rawSummary = cleanStr(`${body.title || ""} ${body.text || body.message || ""}`, 120);
   const nowTs = Number.isInteger(body.test_epoch) ? body.test_epoch : epoch();
+  await db.prepare("UPDATE payment_push_config SET last_heartbeat_at=? WHERE company_id=?").bind(nowTs, cfg.company_id).run().catch(() => {});
+
+  if (!cfg.enabled) {
+    await logPushEvent(db, cfg.company_id, body.app_id || "", false, "verifier_disabled", rawSummary, nowTs);
+    return { ok: true, accepted: false, reason: "verifier_disabled" };
+  }
+  if (cfg.paused) {
+    await logPushEvent(db, cfg.company_id, body.app_id || "", false, "verifier_paused", rawSummary, nowTs);
+    return { ok: true, accepted: false, reason: "verifier_paused" };
+  }
+
   if (!isWithinWorkHoursLima(cfg, nowTs)) {
+    await logPushEvent(db, cfg.company_id, body.app_id || "", false, "outside_work_hours", rawSummary, nowTs);
     return { ok: true, accepted: false, reason: "outside_work_hours" };
   }
 
@@ -377,12 +443,14 @@ export async function ingestPaymentPushWebhook(env, request, body = {}) {
     text: body.text || body.message || "",
   });
   if (!parsed.ok) {
+    await logPushEvent(db, cfg.company_id, body.package_name || "", false, parsed.reason, rawSummary, nowTs);
     return { ok: true, accepted: false, reason: parsed.reason };
   }
 
   let allowedApps = ["yape", "interbank", "bbva", "bcp", "scotiabank"];
   try { allowedApps = JSON.parse(cfg.allowed_apps_json || "[]"); } catch {}
   if (!allowedApps.includes(parsed.app_id)) {
+    await logPushEvent(db, cfg.company_id, parsed.app_id, false, "app_not_enabled", rawSummary, nowTs);
     return { ok: true, accepted: false, reason: "app_not_enabled" };
   }
 
@@ -432,6 +500,8 @@ export async function ingestPaymentPushWebhook(env, request, body = {}) {
     )
     .run();
 
+  await logPushEvent(db, cfg.company_id, parsed.app_id, true, "accepted", `${parsed.sender_name} · S/ ${(parsed.amount_cents / 100).toFixed(2)}`, nowTs);
+
   return {
     ok: true,
     accepted: true,
@@ -458,19 +528,36 @@ export async function listPaymentAlerts(env, user, { since = 0, locationId = "" 
   await ensurePaymentPushSchema(db);
   const cid = companyOf(user);
   const cfg = await first(db, "SELECT * FROM payment_push_config WHERE company_id = ?", cid);
-  const sinceTs = Number(since) || 0;
-  const rows = (await all(
-    db,
-    `SELECT id, location_id, location_name, app_id, app_label, amount_cents, sender_name,
-            security_code, gps_distance_m, is_test, status, claimed_by, claimed_location_id,
-            claimed_location_name, claimed_order_id, claimed_at, received_at
-     FROM verified_push_payments
-     WHERE company_id = ? AND received_at > ?
-     ORDER BY received_at DESC
-     LIMIT 50`,
-    cid,
-    sinceTs,
-  )) || [];
+  const now = epoch();
+  const minTs = Math.max(Number(since) || 0, now - 43200);
+  const cleanLoc = cleanStr(locationId, 80);
+  const rows = cleanLoc
+    ? (await all(
+        db,
+        `SELECT id, location_id, location_name, app_id, app_label, amount_cents, sender_name,
+                security_code, gps_distance_m, is_test, status, claimed_by, claimed_location_id,
+                claimed_location_name, claimed_order_id, claimed_at, received_at
+         FROM verified_push_payments
+         WHERE company_id = ? AND received_at > ? AND status <> 'dismissed'
+           AND (location_id IS NULL OR location_id = '' OR location_id = ?)
+         ORDER BY received_at DESC
+         LIMIT 50`,
+        cid,
+        minTs,
+        cleanLoc,
+      )) || []
+    : (await all(
+        db,
+        `SELECT id, location_id, location_name, app_id, app_label, amount_cents, sender_name,
+                security_code, gps_distance_m, is_test, status, claimed_by, claimed_location_id,
+                claimed_location_name, claimed_order_id, claimed_at, received_at
+         FROM verified_push_payments
+         WHERE company_id = ? AND received_at > ? AND status <> 'dismissed'
+         ORDER BY received_at DESC
+         LIMIT 50`,
+        cid,
+        minTs,
+      )) || [];
 
   return {
     enabled: Boolean(cfg?.enabled),
@@ -478,8 +565,9 @@ export async function listPaymentAlerts(env, user, { since = 0, locationId = "" 
     is_within_work_hours: cfg ? isWithinWorkHoursLima(cfg) : false,
     work_start_hhmm: cfg?.work_start_hhmm || "09:00",
     work_end_hhmm: cfg?.work_end_hhmm || "21:00",
-    location_filter: cleanStr(locationId, 80),
-    server_time: epoch(),
+    last_heartbeat_at: cfg?.last_heartbeat_at || null,
+    location_filter: cleanLoc,
+    server_time: now,
     payments: rows.map((r) => ({
       ...r,
       app_badge: ID_TO_BANK.get(r.app_id)?.badge || `${String(r.app_label || "PAGO").toUpperCase()} VERÍDICO`,
@@ -510,6 +598,21 @@ export async function claimPaymentAlert(env, user, p = {}) {
       `Este pago ya fue cobrado en ${existing.claimed_location_name || "otra sede"} por ${existing.claimed_by || "un colaborador"}. No puede usarse dos veces.`,
     );
   }
+  const orderId = cleanStr(p.order_id, 80) || null;
+  if (Number(existing.is_test) === 1) {
+    if (orderId || p.for_sale) {
+      fail(400, "Este pago es una alerta de PRUEBA y no puede usarse para cobrar una venta real.");
+    }
+    await db
+      .prepare("UPDATE verified_push_payments SET status='dismissed' WHERE id=? AND company_id=?")
+      .bind(id, cid)
+      .run();
+    return { ok: true, dismissed: true, message: "Alerta de prueba descartada." };
+  }
+  const now = epoch();
+  if (now - Number(existing.received_at) > 43200) {
+    fail(409, "Este pago tiene más de 12 horas y expiró para cobro rápido en POS.");
+  }
 
   const mc = await hasMultiCompany(db);
   const locId = cleanStr(p.location_id, 80) || existing.location_id || "location-main";
@@ -517,8 +620,6 @@ export async function claimPaymentAlert(env, user, p = {}) {
     ? await first(db, "SELECT COALESCE(display_name, name) AS name FROM locations WHERE id=? AND company_id=?", locId, cid)
     : await first(db, "SELECT name FROM locations WHERE id=?", locId);
   const locName = locRow?.name || "Sede principal";
-  const orderId = cleanStr(p.order_id, 80) || null;
-  const now = epoch();
 
   const res = await db
     .prepare(
@@ -610,7 +711,7 @@ export async function sendTestPaymentAlert(env, user, p = {}) {
 export async function renderApkPairPageHtml(env, user, requestedCompanyId = "") {
   const escHtml = (v) =>
     String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  if (!user || user.role !== "owner") {
+  if (!user || (user.role !== "owner" && !isSuperAdminUser(user))) {
     return {
       status: 403,
       html: `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FLEXQR · Solo Propietario</title><style>body{font-family:system-ui,-apple-system,sans-serif;background:#f4f7f7;color:#111;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:20px}.card{background:#fff;border-radius:16px;padding:24px;max-width:440px;width:100%;box-shadow:0 12px 30px rgba(0,0,0,.08);text-align:center;border:1px solid #e2ecea}.btn{display:block;width:100%;box-sizing:border-box;margin-top:12px;background:#0a6d62;color:#fff;text-decoration:none;padding:12px 18px;border-radius:10px;font-weight:700}.btn-alt{background:#eef4f3;color:#0f2421}</style></head><body><div class="card"><h2>No estás registrado como dueño de este negocio</h2><p>Iniciaste sesión con <strong>${escHtml(user?.email || "otra cuenta")}</strong>, pero solo la cuenta Gmail del propietario puede vincular la APK detectora de Yape y Bancos.</p><a class="btn" href="/conectar-apk?cambiar_cuenta=1">Cambiar cuenta Gmail</a><a class="btn btn-alt" href="/panel">Volver a FLEXQR</a></div></body></html>`,
@@ -713,6 +814,9 @@ export async function renderApkPairPageHtml(env, user, requestedCompanyId = "") 
     <p>Se vinculará <strong>${escHtml(companyName)}</strong>. No tienes que configurar horarios ni GPS en la APK: todo se controla desde FLEXQR Web.</p>
     <a class="btn" id="btn-open-apk" href="${escHtml(deepLink)}" data-deeplink="${escHtml(deepLink)}">Abrir APK de FLEXQR ahora</a>
     <div id="apk-open-status" class="apk-status" hidden></div>
+    <div style="margin-top:12px;padding:10px 12px;background:#f7fbfa;border:1px dashed #b9dbd3;border-radius:10px;text-align:left;font-size:12px;color:#39524d;line-height:1.45;">
+      <strong>¿Usas Android 13, 14 o 15?</strong> Si el permiso de notificaciones sale gris («Ajustes restringidos»), toca primero esa opción, luego entra a <em>Ajustes &gt; Apps &gt; FLEXQR Detector Pagos &gt; menú ⋮ &gt; Permitir ajustes restringidos</em>.
+    </div>
     <div class="btn-row">
       <a class="btn-alt" href="/descargar-apk">Descargar APK (FLEXQR-Detector-Pagos.apk)</a>
       <button type="button" class="btn-alt" id="btn-copy-apk-link">Copiar enlace para mi Android</button>

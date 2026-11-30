@@ -41,6 +41,7 @@ import {
   retryInvoice,
   getInvoiceXml,
   cashAction,
+  blindCloseCashByCashier,
   cashSessionReport,
   saveUser,
   saveProductBarcodes,
@@ -103,11 +104,15 @@ import { renderPublicVoucherHtml, renderPublicLayawayHtml } from "./qr_voucher.m
 import {
   renderCitasPageHtml,
   handleCreateAppointment,
+  getBookedAppointmentSlots,
+  listAppointments,
+  updateAppointmentStatus,
 } from "./citas.mjs";
 import {
   getPaymentPushConfig,
   savePaymentPushConfig,
   ingestPaymentPushWebhook,
+  recordPaymentPushHeartbeat,
   listPaymentAlerts,
   claimPaymentAlert,
   sendTestPaymentAlert,
@@ -851,14 +856,23 @@ export default {
           }),
         );
       }
+      if (method === "GET" && path === "/api/public/appointments/slots") {
+        return finalize(
+          response(await getBookedAppointmentSlots(env, url.searchParams.get("date") || "")),
+        );
+      }
       if (method === "POST" && path === "/api/public/appointments") {
         const p = await body(request, 16384);
-        const res = await handleCreateAppointment(env, p);
+        const res = await handleCreateAppointment(env, p, request);
         return finalize(response(res.data, res.status));
       }
       if (method === "POST" && path === "/api/webhooks/payment-push") {
         const p = await body(request, 32768);
         return finalize(response(await ingestPaymentPushWebhook(env, request, p)));
+      }
+      if (method === "POST" && path === "/api/webhooks/payment-push/heartbeat") {
+        const p = await body(request, 16384);
+        return finalize(response(await recordPaymentPushHeartbeat(env, request, p)));
       }
       if (method === "GET" && path === "/auth/config") {
         if (!env.GOOGLE_CLIENT_ID)
@@ -1064,11 +1078,15 @@ export default {
           if (path === "/api/payment-alerts/config") {
             return finalize(response(await getPaymentPushConfig(env, user)));
           }
+          if (path === "/api/appointments") {
+            return finalize(response(await listAppointments(env, user)));
+          }
           if (path === "/api/credit-notes/xml") {
             const cnXml = await getCreditNoteXml(
               env,
               url.searchParams.get("id") || "",
               url.searchParams.get("kind") || "xml",
+              cid,
             );
             return finalize(
               response(cnXml.content, 200, "application/xml; charset=utf-8", {
@@ -1085,11 +1103,19 @@ export default {
           if (path === "/api/product-drafts") return finalize(response(await photoDrafts(env, cid)));
           if (path === "/api/products/images")
             return finalize(response(
-              await all(
-                db,
-                "SELECT url,position FROM product_images WHERE sku=? ORDER BY position",
-                url.searchParams.get("sku") || "",
-              ),
+              mc
+                ? await all(
+                    db,
+                    "SELECT pi.url,pi.position FROM product_images pi JOIN products p USING(sku) WHERE pi.sku=? AND COALESCE(p.company_id,?)=? ORDER BY pi.position",
+                    url.searchParams.get("sku") || "",
+                    DEFAULT_COMPANY_ID,
+                    cid,
+                  )
+                : await all(
+                    db,
+                    "SELECT url,position FROM product_images WHERE sku=? ORDER BY position",
+                    url.searchParams.get("sku") || "",
+                  ),
             ));
           if (path === "/api/sales") {
             const { limit, offset } = parsePageParams(url, 500);
@@ -1102,6 +1128,7 @@ export default {
               env,
               url.searchParams.get("order_id") || "",
               url.searchParams.get("kind") || "xml",
+              cid,
             );
             return finalize(response(xmlDoc.content, 200, "application/xml; charset=utf-8", {
               "Content-Disposition": `attachment; filename="${xmlDoc.fileName}"`,
@@ -1148,7 +1175,7 @@ export default {
           if (path === "/api/cash/report") {
             const sid = url.searchParams.get("session_id");
             if (!sid) fail(400, "session_id requerido");
-            return response(await cashSessionReport(env, sid));
+            return response(await cashSessionReport(env, sid, cid));
           }
           if (path === "/api/products/barcode" || path === "/api/products/lookup") {
             return response(
@@ -1307,6 +1334,8 @@ export default {
           else if (path === "/api/payment-alerts/config") result = await savePaymentPushConfig(env, user, p);
           else if (path === "/api/payment-alerts/claim") result = await claimPaymentAlert(env, user, p);
           else if (path === "/api/payment-alerts/test") result = await sendTestPaymentAlert(env, user, p);
+          else if (path === "/api/appointments/status") result = await updateAppointmentStatus(env, user, p);
+          else if (path === "/api/pos/blind-close") result = await blindCloseCashByCashier(env, user, p);
           else if (path === "/api/locations") result = await saveLocation(env,user,p);
           else if (path === "/api/products/details") result = await updateProductDetails(env,user,p);
           else if (path === "/api/products/images/delete") result = await removeProductPhoto(env,user,p);

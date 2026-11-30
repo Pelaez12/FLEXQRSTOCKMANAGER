@@ -4,6 +4,8 @@
 // - Prellenado automático vía query params (?negocio=&rubro=&modalidad=&presupuesto=&catalogo=&nombre=&whatsapp=)
 // Regla estricta: CERO emojis Unicode en este archivo.
 
+import { hash, fail } from "./auth.mjs";
+
 const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -31,9 +33,22 @@ async function ensureAppointmentsSchema(db) {
           wants_web_catalog TEXT NOT NULL DEFAULT 'Sí, quiero catálogo web tipo Xiliana Boutique',
           notes TEXT NOT NULL DEFAULT '',
           source TEXT NOT NULL DEFAULT 'citas-web',
+          status TEXT NOT NULL DEFAULT 'pending',
+          ip_hash TEXT NOT NULL DEFAULT '',
           created_at INTEGER NOT NULL
         )`,
       )
+      .run();
+    const cols = (await db.prepare("SELECT name FROM pragma_table_info('business_appointments')").all())?.results || [];
+    const colSet = new Set(cols.map((c) => c.name));
+    if (!colSet.has("status")) {
+      await db.prepare("ALTER TABLE business_appointments ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'").run().catch(() => {});
+    }
+    if (!colSet.has("ip_hash")) {
+      await db.prepare("ALTER TABLE business_appointments ADD COLUMN ip_hash TEXT NOT NULL DEFAULT ''").run().catch(() => {});
+    }
+    await db
+      .prepare("CREATE INDEX IF NOT EXISTS idx_bapp_date_time ON business_appointments(appointment_date, appointment_time)")
       .run();
     await db
       .prepare("CREATE INDEX IF NOT EXISTS idx_business_appointments_created ON business_appointments(created_at DESC)")
@@ -44,7 +59,42 @@ async function ensureAppointmentsSchema(db) {
   }
 }
 
-export async function handleCreateAppointment(env, p = {}) {
+export async function getBookedAppointmentSlots(env, dateStr = "") {
+  const appointmentDate = cleanStr(dateStr, 20);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(appointmentDate)) return { date: appointmentDate, booked: [] };
+  const db = env?.XILIANA_DB;
+  if (!db) return { date: appointmentDate, booked: [] };
+  await ensureAppointmentsSchema(db);
+  const res = await db
+    .prepare("SELECT appointment_time FROM business_appointments WHERE appointment_date=? AND COALESCE(status,'pending')<>'cancelled'")
+    .bind(appointmentDate)
+    .all();
+  const booked = [...new Set((res?.results || []).map((r) => r.appointment_time).filter(Boolean))];
+  return { date: appointmentDate, booked };
+}
+
+export async function listAppointments(env, user) {
+  if (!["owner", "support"].includes(user?.role)) fail(403, "Solo el propietario o soporte puede ver la agenda de citas.");
+  const db = env.XILIANA_DB;
+  await ensureAppointmentsSchema(db);
+  const rows = await db
+    .prepare("SELECT id,code,contact_name,whatsapp,business_name,industry,modality,appointment_date,appointment_time,budget_pen,budget_tier,wants_web_catalog,notes,source,COALESCE(status,'pending') AS status,created_at FROM business_appointments ORDER BY appointment_date DESC, appointment_time DESC, created_at DESC LIMIT 200")
+    .all();
+  return { appointments: rows?.results || [] };
+}
+
+export async function updateAppointmentStatus(env, user, p = {}) {
+  if (!["owner", "support"].includes(user?.role)) fail(403, "Solo el propietario o soporte puede actualizar citas.");
+  const db = env.XILIANA_DB;
+  await ensureAppointmentsSchema(db);
+  const id = cleanStr(p.id, 80);
+  const status = cleanStr(p.status, 24);
+  if (!id || !["pending", "attended", "cancelled"].includes(status)) fail(400, "Datos de cita inválidos.");
+  await db.prepare("UPDATE business_appointments SET status=? WHERE id=?").bind(status, id).run();
+  return { ok: true, id, status };
+}
+
+export async function handleCreateAppointment(env, p = {}, request = null) {
   const contactName = cleanStr(p.contact_name || p.nombre, 100);
   const whatsapp = cleanStr(p.whatsapp || p.phone, 32);
   const businessName = cleanStr(p.business_name || p.negocio, 120);
@@ -74,14 +124,34 @@ export async function handleCreateAppointment(env, p = {}) {
   const id = crypto.randomUUID();
   const code = "CITA-" + String(Math.floor(1000 + Math.random() * 9000));
   const now = Math.floor(Date.now() / 1000);
+  const rawIp = request?.headers?.get?.("CF-Connecting-IP") || request?.headers?.get?.("X-Forwarded-For") || "local";
+  const ipHash = rawIp ? await hash(`citas:${rawIp}`) : "local";
 
   if (env?.XILIANA_DB) {
     await ensureAppointmentsSchema(env.XILIANA_DB);
+    const rateRow = await env.XILIANA_DB.prepare(
+      "SELECT COUNT(*) AS cnt FROM business_appointments WHERE ip_hash=? AND created_at>?",
+    )
+      .bind(ipHash, now - 3600)
+      .first();
+    if (Number(rateRow?.cnt || 0) >= 5) {
+      return { status: 429, data: { error: "Has enviado demasiadas solicitudes en la última hora. Escríbenos por WhatsApp directo o intenta más tarde." } };
+    }
+
+    const dupSlot = await env.XILIANA_DB.prepare(
+      "SELECT id FROM business_appointments WHERE appointment_date=? AND appointment_time=? AND COALESCE(status,'pending')<>'cancelled' LIMIT 1",
+    )
+      .bind(appointmentDate, appointmentTime)
+      .first();
+    if (dupSlot) {
+      return { status: 409, data: { error: "Ese horario acaba de ser reservado. Por favor elige otro horario disponible." } };
+    }
+
     await env.XILIANA_DB.prepare(
       `INSERT INTO business_appointments(
         id, code, contact_name, whatsapp, business_name, industry, modality,
-        appointment_date, appointment_time, budget_pen, budget_tier, wants_web_catalog, notes, source, created_at
-      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        appointment_date, appointment_time, budget_pen, budget_tier, wants_web_catalog, notes, source, status, ip_hash, created_at
+      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',?,?)`,
     )
       .bind(
         id,
@@ -98,6 +168,7 @@ export async function handleCreateAppointment(env, p = {}) {
         wantsWebCatalog,
         notes,
         source,
+        ipHash,
         now,
       )
       .run();

@@ -143,16 +143,52 @@
     });
   }
 
-  function renderSlots() {
+  const bookedByDate = new Map();
+
+  async function fetchBookedSlots(iso) {
+    if (!iso || bookedByDate.has(iso)) return bookedByDate.get(iso) || [];
+    try {
+      const r = await fetch(`/api/public/appointments/slots?date=${encodeURIComponent(iso)}`);
+      const j = await r.json();
+      const arr = Array.isArray(j?.booked) ? j.booked : [];
+      bookedByDate.set(iso, arr);
+      return arr;
+    } catch {
+      return [];
+    }
+  }
+
+  function isSlotInPastLima(dateIso, hhmm) {
+    const todayLimaIso = new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+    if (dateIso !== todayLimaIso) return false;
+    const limaNow = new Date(Date.now() - 5 * 3600 * 1000);
+    const nowHm = `${String(limaNow.getUTCHours()).padStart(2, "0")}:${String(limaNow.getUTCMinutes()).padStart(2, "0")}`;
+    return hhmm <= nowHm;
+  }
+
+  async function renderSlots() {
     const wrap = $("#cal-slots");
     const heading = $("#slots-heading");
     if (heading) heading.textContent = `Horarios · ${formatPrettyDate(state.date)}`;
     if (!wrap) return;
-    wrap.innerHTML = TIME_SLOTS.map(
-      (t) => `<button type="button" class="slot-btn ${state.time === t ? "is-selected" : ""}" data-slot="${t}">${t}</button>`,
-    ).join("");
+    const booked = await fetchBookedSlots(state.date);
+    const bookedSet = new Set(booked);
+    if (bookedSet.has(state.time) || isSlotInPastLima(state.date, state.time)) {
+      const firstOpen = TIME_SLOTS.find((t) => !bookedSet.has(t) && !isSlotInPastLima(state.date, t));
+      if (firstOpen) {
+        state.time = firstOpen;
+        syncSummary();
+      }
+    }
+    wrap.innerHTML = TIME_SLOTS.map((t) => {
+      const taken = bookedSet.has(t);
+      const past = isSlotInPastLima(state.date, t);
+      const dis = taken || past;
+      return `<button type="button" class="slot-btn ${state.time === t && !dis ? "is-selected" : ""}" data-slot="${t}" ${dis ? "disabled" : ""} title="${taken ? "Horario reservado" : past ? "Hora ya transcurrida" : "Disponible"}">${t}${taken ? " · Ocupado" : ""}</button>`;
+    }).join("");
     wrap.querySelectorAll("[data-slot]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (btn.disabled) return;
         state.time = btn.dataset.slot;
         renderSlots();
         syncSummary();

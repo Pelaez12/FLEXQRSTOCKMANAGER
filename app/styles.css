@@ -5096,8 +5096,8 @@ dialog:has(.prod-guided-flow) {
   background: linear-gradient(180deg, #f4fbf8 0%, #eaf6f1 100%);
   border: 1px solid #c5dfd4;
   border-radius: 12px;
-  padding: 11px 12px;
-  margin: 0 0 18px;
+  padding: 10px 11px;
+  margin: 0 0 10px;
 }
 .social-follow-prominent {
   box-shadow: 0 4px 12px rgba(22, 126, 112, 0.08);
@@ -8393,6 +8393,36 @@ dialog:has(.video-tutorial-dialog) {
   margin: 0;
   font-size: 13px;
   color: #d9f6ee;
+}
+.vp-selected-checkout-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: #f5eff9;
+  border: 1px solid #d9bde6;
+  color: #4f1660;
+  font-size: 12.5px;
+}
+.vp-diag-list {
+  display: grid;
+  gap: 5px;
+  margin-top: 8px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.vp-diag-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: #f7faf9;
+  border: 1px solid #dce9e4;
 }
 .vp-gps-box {
   padding: 12px;

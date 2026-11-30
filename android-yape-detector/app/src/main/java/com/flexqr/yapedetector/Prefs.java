@@ -2,9 +2,12 @@ package com.flexqr.yapedetector;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import org.json.JSONArray;
 
 public final class Prefs {
     private static final String NAME = "flexqr_yape_detector";
+    private static final String KEY_QUEUE = "pending_queue_json";
+    private static final int MAX_QUEUE = 30;
     public static final String DEFAULT_WEBHOOK_URL = "https://stock.comunidadfortaleza.com/api/webhooks/payment-push";
     public static final String LOGIN_PAIR_URL = "https://stock.comunidadfortaleza.com/conectar-apk";
 
@@ -15,6 +18,14 @@ public final class Prefs {
     }
 
     public String getWebhookUrl() { return sp.getString("webhook_url", DEFAULT_WEBHOOK_URL); }
+    public String getHeartbeatUrl() {
+        String u = getWebhookUrl().trim();
+        int q = u.indexOf('?');
+        if (q >= 0) u = u.substring(0, q);
+        while (u.endsWith("/")) u = u.substring(0, u.length() - 1);
+        if (u.endsWith("/payment-push")) return u + "/heartbeat";
+        return "https://stock.comunidadfortaleza.com/api/webhooks/payment-push/heartbeat";
+    }
     public String getToken() { return sp.getString("token", ""); }
     public String getOwnerEmail() { return sp.getString("owner_email", ""); }
     public String getCompanyName() { return sp.getString("company_name", ""); }
@@ -44,11 +55,45 @@ public final class Prefs {
             .remove("token")
             .remove("owner_email")
             .remove("company_name")
+            .remove(KEY_QUEUE)
             .putBoolean("paused", false)
             .apply();
     }
 
     public void setLastLog(String msg) {
         sp.edit().putString("last_log", msg).apply();
+    }
+
+    public void enqueuePending(String payloadJson) {
+        if (payloadJson == null || payloadJson.trim().isEmpty()) return;
+        synchronized (Prefs.class) {
+            try {
+                JSONArray arr = new JSONArray(sp.getString(KEY_QUEUE, "[]"));
+                for (int i = 0; i < arr.length(); i++) {
+                    if (payloadJson.equals(arr.optString(i))) return;
+                }
+                arr.put(payloadJson);
+                while (arr.length() > MAX_QUEUE) {
+                    arr.remove(0);
+                }
+                sp.edit().putString(KEY_QUEUE, arr.toString()).apply();
+            } catch (Exception ignored) {}
+        }
+    }
+
+    public JSONArray getPendingQueue() {
+        synchronized (Prefs.class) {
+            try {
+                return new JSONArray(sp.getString(KEY_QUEUE, "[]"));
+            } catch (Exception ex) {
+                return new JSONArray();
+            }
+        }
+    }
+
+    public void replacePendingQueue(JSONArray arr) {
+        synchronized (Prefs.class) {
+            sp.edit().putString(KEY_QUEUE, arr != null ? arr.toString() : "[]").apply();
+        }
     }
 }

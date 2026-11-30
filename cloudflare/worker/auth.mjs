@@ -1,6 +1,7 @@
 export const SESSION_COOKIE = "__Host-flexqr_session";
 export const CHALLENGE_COOKIE = "__Host-flexqr_challenge";
 export const DEFAULT_COMPANY_ID = "company-xiliana";
+export const PLATFORM_OWNER_EMAIL = "fabrizziopelaez91@gmail.com";
 export const roleRoutes = {
   owner: [
     "dashboard",
@@ -8,6 +9,8 @@ export const roleRoutes = {
     "sales",
     "inventory",
     "companies",
+    "appointments",
+    "onboarding",
     "cash",
     "customers",
     "reports",
@@ -15,7 +18,7 @@ export const roleRoutes = {
     "users",
     "audit",
   ],
-  support: ["dashboard", "pos", "sales", "inventory", "cash", "customers", "reports", "settings", "audit"],
+  support: ["dashboard", "pos", "sales", "inventory", "appointments", "cash", "customers", "reports", "settings", "audit"],
   cashier: ["pos", "sales"],
   inventory: ["inventory"],
 };
@@ -80,6 +83,9 @@ export function can(role, method, path) {
   if (path === "/api/tax-config" && method === "GET") return ["owner", "support", "cashier"].includes(role);
   if (path === "/api/tax-config" && method === "POST") return role === "owner";
   if (role === "support") return !["/api/users", "/api/integration-credentials", "/api/companies", "/api/companies/update", "/api/onboarding", "/api/onboarding/save", "/api/payment-alerts/config", "/api/payment-alerts/test"].includes(path);
+  if (["/api/appointments"].includes(path) && method === "GET") return ["owner", "support"].includes(role);
+  if (path === "/api/appointments/status" && method === "POST") return ["owner", "support"].includes(role);
+  if (path === "/api/pos/blind-close" && method === "POST") return ["owner", "support", "cashier"].includes(role);
   if (["/api/session", "/api/bootstrap"].includes(path)) return method === "GET";
   if (path === "/api/product-drafts") return ["owner", "inventory"].includes(role) && ["GET", "POST"].includes(method);
   if (path === "/api/product-drafts/complete") return ["owner", "inventory"].includes(role) && method === "POST";
@@ -100,6 +106,7 @@ export function can(role, method, path) {
       (["/api/layaways/pay", "/api/layaways/cancel"].includes(path) && method === "POST") ||
       (path === "/api/payment-alerts" && method === "GET") ||
       (path === "/api/payment-alerts/claim" && method === "POST") ||
+      (path === "/api/pos/blind-close" && method === "POST") ||
       (path === "/api/pos-context" && method === "GET") ||
       (path === "/api/lookup/identity" && method === "POST") ||
       (path === "/api/invoices/retry" && method === "POST") ||
@@ -132,8 +139,18 @@ export const isSuperAdminUser = (u) =>
   Boolean(
     u &&
       (u.id === "owner-initial" ||
-        String(u.email || "").toLowerCase() === "fabrizziopelaez91@gmail.com"),
+        String(u.email || "").toLowerCase() === PLATFORM_OWNER_EMAIL),
   );
+
+export function resolveSuperAdminCompanyRole(companyId, membership = null) {
+  if (membership && Number(membership.active) === 1 && membership.role === "owner") {
+    return "owner";
+  }
+  if (companyId === DEFAULT_COMPANY_ID && (!membership || membership.role === "owner")) {
+    return "owner";
+  }
+  return "support";
+}
 
 export async function session(request, env) {
   const token = cookie(request, SESSION_COOKIE);
@@ -168,36 +185,32 @@ export async function session(request, env) {
       .bind(base.id, targetCompanyId)
       .first();
     let effectiveRole = null;
-    if (membership) {
+    if (superAdmin) {
+      effectiveRole = resolveSuperAdminCompanyRole(targetCompanyId, membership);
+    } else if (membership) {
       if (!membership.active) {
         const fallbackMem = await env.XILIANA_DB.prepare(
           "SELECT cm.company_id,cm.role,c.id,c.slug,c.name,c.tagline,c.industry,c.ruc,c.address,c.phone,c.contact_email FROM company_memberships cm JOIN companies c ON c.id=cm.company_id WHERE cm.user_id=? AND cm.active=1 AND c.active=1 ORDER BY cm.created_at ASC LIMIT 1",
         )
           .bind(base.id)
           .first();
-        if (!fallbackMem && !superAdmin) return null;
-        if (fallbackMem) {
-          targetCompanyId = fallbackMem.company_id;
-          effectiveRole = fallbackMem.role;
-          company = {
-            id: fallbackMem.id,
-            slug: fallbackMem.slug,
-            name: fallbackMem.name,
-            tagline: fallbackMem.tagline,
-            industry: fallbackMem.industry,
-            ruc: fallbackMem.ruc,
-            address: fallbackMem.address,
-            phone: fallbackMem.phone,
-            contact_email: fallbackMem.contact_email,
-          };
-        } else {
-          effectiveRole = "owner";
-        }
+        if (!fallbackMem) return null;
+        targetCompanyId = fallbackMem.company_id;
+        effectiveRole = fallbackMem.role;
+        company = {
+          id: fallbackMem.id,
+          slug: fallbackMem.slug,
+          name: fallbackMem.name,
+          tagline: fallbackMem.tagline,
+          industry: fallbackMem.industry,
+          ruc: fallbackMem.ruc,
+          address: fallbackMem.address,
+          phone: fallbackMem.phone,
+          contact_email: fallbackMem.contact_email,
+        };
       } else {
         effectiveRole = membership.role;
       }
-    } else if (superAdmin) {
-      effectiveRole = "owner";
     } else if (targetCompanyId === (base.default_company_id || DEFAULT_COMPANY_ID)) {
       effectiveRole = base.base_role;
     } else {

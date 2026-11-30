@@ -2,10 +2,33 @@
 // para buscadores (Google Search / AI Overviews) y asistentes IA (Gemini, ChatGPT, Perplexity).
 // Regla estricta: CERO emojis Unicode en este archivo.
 
-export const CURRENT_PUBLIC_VERSION = "v38";
-export const CURRENT_RELEASE_DATE = "2026-11-29";
+export const CURRENT_PUBLIC_VERSION = "v39";
+export const CURRENT_RELEASE_DATE = "2026-11-30";
 
 export const PUBLIC_UPDATES = [
+  {
+    id: "v39-blindaje-anti-fraude-yape-cierre-ciego-citas-y-apk-v120",
+    version: "v39.0",
+    date: "2026-11-30",
+    dateLabel: "30 nov 2026",
+    category: "pos",
+    categoryLabel: "Seguridad y Control POS",
+    badge: "NUEVO · DESTACADO",
+    title: "Blindaje Anti-Robo Digital en Arqueo Z, Cierre Ciego para Cajero, Agenda de Citas y APK Detector v1.2.0",
+    summary:
+      "Refuerza el control de tus cobros digitales Yape y Plin con validación atómica en el Punto de Venta, auditoría cruzada automática en el Arqueo Z, cierre ciego de gaveta para cajeros sin exponer montos esperados, agenda integrada para tus reservas de /citas y la nueva APK Android v1.2.0 con reintentos sin conexión y señal de latido.",
+    forWho: "Propietarios multi-empresa, equipos de caja con cajeros y comercios peruanos que buscan cuadrar cada sol en efectivo y digital al 100%.",
+    howItWorks: [
+      "En el POS, al usar una alerta de pago verificado (Yape, Plin, BBVA o Interbank), FLEXQR autocompleta Pago Directo o Pago Dividido (Digital + Efectivo) y valida monto exacto, vigencia de 12 horas y origen real en la base de datos.",
+      "Los cajeros cuentan con el botón «Cierre Ciego de Turno» (sin ver el esperado ni la diferencia); solo el propietario y soporte inspeccionan el Arqueo Z con la sección «Auditoría Anti-Robo Digital».",
+      "La APK Android v1.2.0 agrega arranque automático al reiniciar el celular, filtro de frescura GPS (20 min), cola persistente con reintentos ante cortes de internet, señal de latido cada 15 min y guía rápida para Ajustes restringidos en Android 13, 14 y 15.",
+    ],
+    keywords: [
+      "cierre ciego cajero pos peru",
+      "arqueo z yape plin anti fraude",
+      "apk detector yape v1.2.0 cola reintentos",
+    ],
+  },
   {
     id: "v38-detector-anti-estafas-yape-plin-bbva-interbank-voz-gps",
     version: "v38.0",

@@ -7,18 +7,18 @@ import android.location.LocationManager;
 import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
 
 public class PaymentNotificationListener extends NotificationListenerService {
+    private static final long MAX_LOCATION_AGE_MS = 20L * 60L * 1000L;
+    private static final int[] RETRY_DELAYS_SEC = new int[]{4, 15, 45};
+
     private static final Set<String> ALLOWED_PACKAGES = new HashSet<>(Arrays.asList(
         "com.bcp.innovacxion.yapeapp",
         "pe.com.interbank.mobilebanking",
@@ -29,12 +29,14 @@ public class PaymentNotificationListener extends NotificationListenerService {
         "pe.com.scotiabank.blpm.android.client"
     ));
 
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
 
     @Override
     public void onListenerConnected() {
         super.onListenerConnected();
-        new Prefs(getApplicationContext()).setLastLog("Listener conectado y escuchando pagos.");
+        final Prefs prefs = new Prefs(getApplicationContext());
+        prefs.setLastLog("Listener v1.2.0 conectado y escuchando pagos.");
+        scheduler.execute(() -> WebhookClient.flushQueue(prefs));
     }
 
     @Override
@@ -65,51 +67,59 @@ public class PaymentNotificationListener extends NotificationListenerService {
         if (combinedLower.trim().isEmpty()) return;
         if (!combinedLower.contains("s/") && !combinedLower.contains("soles")) return;
 
-        executor.execute(() -> sendToFlexQr(prefs, pkg, title, text));
+        scheduler.execute(() -> sendToFlexQr(prefs, pkg, title, text));
     }
 
     private void sendToFlexQr(Prefs prefs, String pkg, String title, String text) {
-        HttpURLConnection conn = null;
         try {
             JSONObject payload = new JSONObject();
             payload.put("package_name", pkg);
             payload.put("title", title);
             payload.put("text", text);
+            payload.put("device", WebhookClient.deviceSummary());
 
-            Location loc = getBestLastKnownLocation();
+            Location loc = getBestFreshLocation();
             if (loc != null) {
                 payload.put("lat", loc.getLatitude());
                 payload.put("lng", loc.getLongitude());
             }
 
-            URL url = new URL(prefs.getWebhookUrl());
-            conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("POST");
-            conn.setConnectTimeout(8000);
-            conn.setReadTimeout(8000);
-            conn.setDoOutput(true);
-            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            conn.setRequestProperty("X-FLEXQR-TOKEN", prefs.getToken());
-
-            byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
-            try (OutputStream os = conn.getOutputStream()) {
-                os.write(bytes);
+            String jsonBody = payload.toString();
+            int code = WebhookClient.postJson(prefs.getWebhookUrl(), prefs.getToken(), jsonBody);
+            if (code == -1 || code >= 500) {
+                prefs.enqueuePending(jsonBody);
+                prefs.setLastLog("Sin conexión (" + pkg + "): guardado en cola de reintentos");
+                scheduleQueueFlush(prefs, 0);
+            } else {
+                prefs.setLastLog("Último envío (" + pkg + "): HTTP " + code);
+                WebhookClient.flushQueue(prefs);
             }
-            int code = conn.getResponseCode();
-            prefs.setLastLog("Último envío (" + pkg + "): HTTP " + code);
         } catch (Exception ex) {
-            prefs.setLastLog("Error de red: " + ex.getMessage());
-        } finally {
-            if (conn != null) conn.disconnect();
+            prefs.setLastLog("Error de formato/red: " + ex.getMessage());
         }
     }
 
-    private Location getBestLastKnownLocation() {
+    private void scheduleQueueFlush(Prefs prefs, int attempt) {
+        if (attempt >= RETRY_DELAYS_SEC.length) return;
+        int delaySec = RETRY_DELAYS_SEC[attempt];
+        scheduler.schedule(() -> {
+            if (!prefs.isLinked() || prefs.isPaused()) return;
+            WebhookClient.flushQueue(prefs);
+            if (prefs.getPendingQueue().length() > 0) {
+                scheduleQueueFlush(prefs, attempt + 1);
+            }
+        }, delaySec, TimeUnit.SECONDS);
+    }
+
+    private Location getBestFreshLocation() {
         try {
             LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
             if (lm == null) return null;
+            long now = System.currentTimeMillis();
             Location gps = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER);
             Location net = lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
+            if (gps != null && (now - gps.getTime()) > MAX_LOCATION_AGE_MS) gps = null;
+            if (net != null && (now - net.getTime()) > MAX_LOCATION_AGE_MS) net = null;
             if (gps != null && net != null) {
                 return gps.getTime() >= net.getTime() ? gps : net;
             }
@@ -117,5 +127,11 @@ public class PaymentNotificationListener extends NotificationListenerService {
         } catch (SecurityException ignored) {
             return null;
         }
+    }
+
+    @Override
+    public void onDestroy() {
+        scheduler.shutdownNow();
+        super.onDestroy();
     }
 }

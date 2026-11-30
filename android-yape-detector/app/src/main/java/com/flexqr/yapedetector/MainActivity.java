@@ -24,6 +24,8 @@ public class MainActivity extends Activity {
     private Switch swPaused;
     private Button btnLoginGmail;
     private Button btnGrantNotif;
+    private Button btnUnlockRestricted;
+    private View boxRestrictedGuide;
     private Button btnGrantLocation;
     private Button btnBatteryOpt;
     private Button btnLogout;
@@ -40,6 +42,8 @@ public class MainActivity extends Activity {
         swPaused = findViewById(R.id.swPaused);
         btnLoginGmail = findViewById(R.id.btnLoginGmail);
         btnGrantNotif = findViewById(R.id.btnGrantNotif);
+        btnUnlockRestricted = findViewById(R.id.btnUnlockRestricted);
+        boxRestrictedGuide = findViewById(R.id.boxRestrictedGuide);
         btnGrantLocation = findViewById(R.id.btnGrantLocation);
         btnBatteryOpt = findViewById(R.id.btnBatteryOpt);
         btnLogout = findViewById(R.id.btnLogout);
@@ -52,6 +56,14 @@ public class MainActivity extends Activity {
         btnGrantNotif.setOnClickListener(v ->
             startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         );
+
+        btnUnlockRestricted.setOnClickListener(v -> {
+            Intent appDetails = new Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + getPackageName())
+            );
+            startActivity(appDetails);
+        });
 
         btnGrantLocation.setOnClickListener(v -> requestRuntimePermissions());
 
@@ -191,6 +203,11 @@ public class MainActivity extends Activity {
                 ? "4. Excluido del ahorro de batería ✓"
                 : "4. Evitar cierre por batería (Xiaomi / Samsung)"
         );
+
+        if (boxRestrictedGuide != null) {
+            boolean showRestrictedHelp = !permOk && Build.VERSION.SDK_INT >= 33;
+            boxRestrictedGuide.setVisibility(showRestrictedHelp ? View.VISIBLE : View.GONE);
+        }
 
         boolean active = linked && permOk && !paused;
         syncKeepAliveService(active);

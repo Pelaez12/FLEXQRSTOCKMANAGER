@@ -1,7 +1,7 @@
 import { epoch, fail, DEFAULT_COMPANY_ID } from "./auth.mjs";
 import { all, first, mutate, companyOf, hasMultiCompany, resolveCompanyLocationId, cashSession, sale } from "./db.mjs";
 import { getTaxConfig, transmitCreditNoteToSunat, validateDni, validateRuc } from "./sunat.mjs";
-import { computeLayawaySig, computeVoucherSig } from "./qr_voucher.mjs";
+import { computeLayawaySigHmac, computeVoucherSigHmac } from "./qr_voucher.mjs";
 
 const _retailSchemaChecked = new WeakSet();
 
@@ -835,14 +835,23 @@ export async function listCreditNotes(env, companyId = DEFAULT_COMPANY_ID) {
   });
 }
 
-export async function getCreditNoteXml(env, creditNoteId, kind = "xml") {
+export async function getCreditNoteXml(env, creditNoteId, kind = "xml", companyId = DEFAULT_COMPANY_ID) {
   const db = env.XILIANA_DB;
   await ensureRetailSchema(db);
-  const row = await first(
-    db,
-    "SELECT number_formatted, issuer_ruc, doc_type, xml_signed, cdr_xml FROM credit_notes WHERE id=?",
-    cleanText(creditNoteId, 80),
-  );
+  const mc = await hasMultiCompany(db);
+  const cid = companyOf(companyId);
+  const row = mc
+    ? await first(
+        db,
+        "SELECT number_formatted, issuer_ruc, doc_type, xml_signed, cdr_xml FROM credit_notes WHERE id=? AND COALESCE(company_id, 'company-xiliana')=?",
+        cleanText(creditNoteId, 80),
+        cid,
+      )
+    : await first(
+        db,
+        "SELECT number_formatted, issuer_ruc, doc_type, xml_signed, cdr_xml FROM credit_notes WHERE id=?",
+        cleanText(creditNoteId, 80),
+      );
   if (!row) fail(404, "Nota de Crédito no encontrada.");
   const content = kind === "cdr" ? row.cdr_xml : row.xml_signed;
   if (!content) fail(404, kind === "cdr" ? "El CDR de la Nota de Crédito no está disponible." : "El XML firmado no está disponible.");
@@ -1490,13 +1499,13 @@ export async function listLayaways(env, companyId = DEFAULT_COMPANY_ID, opts = {
   let overdueCount = 0;
   let reservedUnits = 0;
 
-  const accounts = rows.map((r) => {
+  const accounts = await Promise.all(rows.map(async (r) => {
     const lns = linesByAcct.get(r.id) || [];
     const pms = paysByAcct.get(r.id) || [];
-    const sig = computeLayawaySig(r.id, r.created_at, r.total_cents, salt);
+    const sig = await computeLayawaySigHmac(r.id, r.created_at, r.total_cents, salt);
     const isOverdue = Boolean(r.status === "active" && r.due_date && r.due_date < todayIso);
     const saleVoucherUrl = r.sale_id && r.sale_paid_at
-      ? `/comprobante/${encodeURIComponent(r.sale_id)}?sig=${encodeURIComponent(computeVoucherSig(r.sale_id, r.sale_paid_at, r.sale_total_cents, salt))}`
+      ? `/comprobante/${encodeURIComponent(r.sale_id)}?sig=${encodeURIComponent(await computeVoucherSigHmac(r.sale_id, r.sale_paid_at, r.sale_total_cents, salt))}`
       : "";
     if (r.status === "active") {
       receivableCents += Number(r.balance_cents || 0);
@@ -1516,7 +1525,7 @@ export async function listLayaways(env, companyId = DEFAULT_COMPANY_ID, opts = {
       lines: lns,
       payments: pms,
     };
-  });
+  }));
 
   return {
     accounts,

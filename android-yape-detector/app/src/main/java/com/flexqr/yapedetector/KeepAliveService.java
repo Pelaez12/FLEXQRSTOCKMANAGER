@@ -11,10 +11,24 @@ import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
 import android.service.notification.NotificationListenerService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 public class KeepAliveService extends Service {
     private static final String CHANNEL_ID = "flexqr_keepalive";
     private static final int NOTIF_ID = 1001;
+    private ScheduledExecutorService heartbeatScheduler;
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        heartbeatScheduler = Executors.newSingleThreadScheduledExecutor();
+        heartbeatScheduler.scheduleAtFixedRate(() -> {
+            Prefs prefs = new Prefs(getApplicationContext());
+            WebhookClient.sendHeartbeat(prefs);
+        }, 15, 15, TimeUnit.MINUTES);
+    }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -28,7 +42,7 @@ public class KeepAliveService extends Service {
         );
 
         Notification notif = new Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("FLEXQR Detector Pagos Activo")
+            .setContentTitle("FLEXQR Detector Pagos v1.2 Activo")
             .setContentText("Verificando abonos Yape / Plin / BBVA / Interbank en segundo plano")
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setOngoing(true)
@@ -47,6 +61,10 @@ public class KeepAliveService extends Service {
             );
         } catch (Throwable ignored) {}
 
+        if (heartbeatScheduler != null) {
+            heartbeatScheduler.execute(() -> WebhookClient.sendHeartbeat(new Prefs(getApplicationContext())));
+        }
+
         return START_STICKY;
     }
 
@@ -61,6 +79,15 @@ public class KeepAliveService extends Service {
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(ch);
         }
+    }
+
+    @Override
+    public void onDestroy() {
+        if (heartbeatScheduler != null) {
+            heartbeatScheduler.shutdownNow();
+            heartbeatScheduler = null;
+        }
+        super.onDestroy();
     }
 
     @Override
