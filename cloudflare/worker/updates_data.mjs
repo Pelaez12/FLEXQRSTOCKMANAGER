@@ -2,10 +2,33 @@
 // para buscadores (Google Search / AI Overviews) y asistentes IA (Gemini, ChatGPT, Perplexity).
 // Regla estricta: CERO emojis Unicode en este archivo.
 
-export const CURRENT_PUBLIC_VERSION = "v40";
+export const CURRENT_PUBLIC_VERSION = "v41";
 export const CURRENT_RELEASE_DATE = "2026-11-30";
 
 export const PUBLIC_UPDATES = [
+  {
+    id: "v41-aislamiento-sunat-multiempresa-optimizacion-y-limpieza-profunda",
+    version: "v41.0",
+    date: "2026-11-30",
+    dateLabel: "30 nov 2026",
+    category: "pos",
+    categoryLabel: "Arquitectura y Optimización",
+    badge: "NUEVO · DESTACADO",
+    title: "Aislamiento Multi-Empresa de Series SUNAT (0024), Gestión de Empresas Corregida y Optimización General",
+    summary:
+      "Cada empresa registrada mantiene correlativos B001/F001 y comprobantes SUNAT aislados por company_id, corrige la edición y cambio de empresa para propietarios, detiene el polling de alertas Yape en cuentas sin detector y reduce el código muerto y duplicación en Worker y panel.",
+    forWho: "Todos los comercios multi-empresa registrados en FLEXQR Stock Manager que emiten boletas o facturas electrónicas y administran sus sedes desde la nube.",
+    howItWorks: [
+      "La migración D1 0024 separa las tablas tax_series y tax_documents por empresa (company_id) evitando cualquier cruce de correlativos B001/F001 entre distintos RUC.",
+      "Los propietarios pueden actualizar los datos de su empresa y alternar vistas sin activar el bloqueo de empresas adicionales.",
+      "El cliente SPA detiene las consultas automáticas cada 5 segundos cuando el plan activo no incluye Detector Yape/Plin y consolida la firma XML/SOAP UBL 2.1.",
+    ],
+    keywords: [
+      "sunat series multiempresa boleta factura peru",
+      "optimizacion pos nube cloudflare d1",
+      "yape detector ahorro red panel flexqr",
+    ],
+  },
   {
     id: "v40-prueba-3-dias-candados-por-plan-y-citas-automaticas",
     version: "v40.0",

@@ -375,7 +375,7 @@ export async function renderPublicVoucherHtml(env, orderId, sig) {
         : "NOTA DE VENTA ELECTRÓNICA";
   const numberFormatted = row.number_formatted || `NV01-${row.id.slice(-8).toUpperCase()}`;
   const issuerRuc = row.issuer_ruc || taxCfg.ruc || "20000000001";
-  const issuerLegal = taxCfg.legal_name || taxCfg.business_name || "XILIANA BOUTIQUE S.A.C.";
+  const issuerLegal = taxCfg.legal_name || taxCfg.business_name || "MI NEGOCIO";
   const issuerTrade = taxCfg.trade_name || issuerLegal;
   const issuerAddress = taxCfg.fiscal_address || taxCfg.address || "Lima, Perú";
   const subtotalCents = row.subtotal_cents ?? (taxCfg.tax_mode === "exonerated" ? row.total_cents : Math.round(row.total_cents / 1.18));
@@ -611,7 +611,7 @@ export async function renderPublicLayawayHtml(env, layawayId, sig) {
       : Promise.resolve(null),
   ]);
 
-  const issuerLegal = taxCfg.legal_name || taxCfg.business_name || "XILIANA BOUTIQUE S.A.C.";
+  const issuerLegal = taxCfg.legal_name || taxCfg.business_name || "MI NEGOCIO";
   const issuerTrade = taxCfg.trade_name || issuerLegal;
   const issuerRuc = taxCfg.ruc || "20000000001";
   const issuerAddress = taxCfg.fiscal_address || taxCfg.address || "Lima, Perú";

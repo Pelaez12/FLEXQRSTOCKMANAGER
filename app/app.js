@@ -168,15 +168,8 @@ function formatSupplierOptionLabel(s) {
   const activePart = s?.active ? "" : " · Inactivo";
   return `${s?.name || ""}${scorePart}${activePart}`;
 }
-function generateUniqueProductSku() {
-  const taken = new Set();
-  for (const item of state.products || []) {
-    if (item?.sku) taken.add(String(item.sku).trim().toUpperCase());
-    if (item?.catalog_id) taken.add(String(item.catalog_id).trim().toUpperCase());
-    for (const b of item?.barcodes || []) {
-      if (b?.barcode) taken.add(String(b.barcode).trim().toUpperCase());
-    }
-  }
+function generateRandom4DigitSku(takenSet) {
+  const taken = takenSet instanceof Set ? takenSet : new Set();
   for (let i = 0; i < 40; i++) {
     const candidate = String(Math.floor(1000 + Math.random() * 9000));
     if (!taken.has(candidate)) return candidate;
@@ -187,6 +180,17 @@ function generateUniqueProductSku() {
   }
   while (taken.has(String(seq))) seq++;
   return String(seq);
+}
+function generateUniqueProductSku() {
+  const taken = new Set();
+  for (const item of state.products || []) {
+    if (item?.sku) taken.add(String(item.sku).trim().toUpperCase());
+    if (item?.catalog_id) taken.add(String(item.catalog_id).trim().toUpperCase());
+    for (const b of item?.barcodes || []) {
+      if (b?.barcode) taken.add(String(b.barcode).trim().toUpperCase());
+    }
+  }
+  return generateRandom4DigitSku(taken);
 }
 function normalizeDupCode(raw) {
   return String(raw ?? "").trim().toLowerCase();
@@ -975,7 +979,7 @@ function openFullWebPreviewStudio(opts) {
     <div class="web-studio-shell" data-mobile-pane="editor">
       <div class="web-studio-head">
         <div class="web-studio-title-wrap">
-          <h3>Vista previa completa en Xiliana Boutique</h3>
+          <h3>Vista previa completa en ${esc(state.company?.name || "tu catálogo web")}</h3>
           <p>Personaliza cómo se verá este modelo y revisa qué tiendas mostrarán disponibilidad.</p>
         </div>
         <button type="button" class="icon-button" id="wfs-close-top" aria-label="Volver al producto sin guardar">${icon("close")}</button>
@@ -1237,7 +1241,7 @@ function openFullWebPreviewStudio(opts) {
         head,
         "check",
         r.canPublishNow
-          ? "Completo: listo para guardar y mostrarse en Xiliana Boutique"
+          ? "Completo: listo para guardar y mostrarse en tu catálogo web"
           : "Datos listos para guardar en tu panel",
         14,
       );
@@ -2362,7 +2366,7 @@ function shell() {
             <p>Tu inventario y tus ventas,<br>en un mismo lugar.</p>
             <button data-action="guide">Conoce tu espacio ${icon("arrow", 14)}</button>
             <button type="button" class="updates-side-btn" data-action="updates">
-              ${icon("spark", 14)} Actualizaciones y cómo funciona (v40)
+              ${icon("spark", 14)} Actualizaciones y cómo funciona (v41)
             </button>
             <button type="button" class="biz-talk-side-btn" data-action="business-talk">
               ${icon("phone", 14)} Hablemos de Negocios
@@ -3015,7 +3019,7 @@ function normalizePePhone(rawPhone) {
 function buildWhatsappVoucherUrl(saleObj, rawPhone) {
   const cleanPhone = normalizePePhone(rawPhone);
   const tc = state.taxConfig || {};
-  const storeName = tc.trade_name || state.company?.name || "Xiliana Boutique";
+  const storeName = tc.trade_name || state.company?.name || "Tu negocio";
   const docLabel =
     saleObj.doc_type === "01"
       ? "Factura Electrónica"
@@ -3045,7 +3049,7 @@ function buildWhatsappLayawayUrl(acct) {
   if (!acct) return "";
   const cleanPhone = normalizePePhone(acct.customer_phone);
   const tc = state.taxConfig || {};
-  const storeName = tc.trade_name || state.company?.name || "Xiliana Boutique";
+  const storeName = tc.trade_name || state.company?.name || "Tu negocio";
   const isCredit = acct.kind === "credit";
   const itemsText = (acct.lines || [])
     .map((l) => `- ${l.quantity}x ${l.product_name}${l.color ? ` (${l.color})` : ""}${l.size ? ` T.${l.size}` : ""}`)
@@ -3829,18 +3833,30 @@ function updateBellBadge() {
   if (btn) btn.classList.toggle("has-vp", unread > 0);
 }
 
+function stopPaymentAlertsPolling() {
+  if (_vpPollTimer) {
+    clearInterval(_vpPollTimer);
+    _vpPollTimer = null;
+  }
+}
+
 function startPaymentAlertsPolling() {
-  if (_vpPollTimer) clearInterval(_vpPollTimer);
+  stopPaymentAlertsPolling();
   if (!state.remote || !["owner", "support", "cashier"].includes(state.user?.role)) return;
+  if (!hasPlanFeature("yape_detector")) return;
   pollPaymentAlerts(false);
   _vpPollTimer = setInterval(() => {
-    if (document.visibilityState === "visible" && state.paymentAlertsEnabled) {
+    if (document.visibilityState === "visible" && state.paymentAlertsEnabled && hasPlanFeature("yape_detector")) {
       pollPaymentAlerts(true);
     }
   }, 5000);
 }
 
 async function togglePaymentAlerts() {
+  if (!hasPlanFeature("yape_detector")) {
+    lockedFeatureModal("yape_detector");
+    return;
+  }
   const next = !state.paymentAlertsEnabled;
   if (next && "Notification" in window && Notification.permission === "default") {
     try {
@@ -3854,6 +3870,7 @@ async function togglePaymentAlerts() {
     startPaymentAlertsPolling();
     toast("Alertas de Yape / Plin / BBVA / Interbank activadas en este dispositivo");
   } else {
+    stopPaymentAlertsPolling();
     toast("Alertas de pagos pausadas en este dispositivo");
   }
   shell();
@@ -4944,15 +4961,10 @@ function credentialModal(provider) {
       : '<p class="subtle">Opcional: el sistema ya valida formato, dígito verificador Módulo 11 y clientes guardados localmente sin requerir tokens externos.</p>';
   modal("Claves de conexión · "+config.title,`<p>Tus claves se guardan encriptadas con AES-256-GCM y nunca vuelven a mostrarse en pantalla.</p><div class="form-grid">${selector}${fields}</div>${extraHint}`,"Guardar claves",v=>{const {environment,...values}=v;return saved("integration-credentials",{provider,environment,values});});
 }
-function credentialButton(provider) {
-  if(!state.remote || state.user.role!=="owner") return "";
-  const n=state.credentials.fields.filter(f=>f.provider===provider).length;
-  return `<p>${n ? n+" dato(s) guardado(s) de forma segura" : "Usando modo pruebas por defecto"}</p><button class="button" data-action="credentials" data-provider="${provider}" ${state.credentials.available?"":"disabled"}>Configurar claves</button>`;
-}
 const integrationGuides = {
   culqi: {
     title: "Cómo conectar Culqi (3 formas disponibles)",
-    intro: "No necesitas programar si no quieres: elige la opción más práctica para Xiliana Boutique.",
+    intro: "No necesitas programar si no quieres: elige la opción más práctica para tu negocio.",
     steps: [
       ["Opción 1 · Link de pago CulqiLink (Sin código ni llaves)", "Crea un enlace de cobro desde tu CulqiApp o CulqiPanel y pégalo aquí. Tus clientas pueden pagar por WhatsApp o web con tarjeta, Yape, Plin o PagoEfectivo."],
       ["Opción 2 · POS físico CulqiFull en tienda", "Cobra presencialmente con tarjeta o QR en tu terminal física registrando la venta en Punto de Venta como «Tarjeta / POS externo»."],
@@ -5246,7 +5258,7 @@ function settingsView() {
         <div class="settings-section-head">
           <div>
             <h2>Tu tienda y equipo</h2>
-            <p>${esc(tc.trade_name || "Xiliana Boutique")} · Soles (PEN) · Horario Lima</p>
+            <p>${esc(tc.trade_name || state.company?.name || "Tu negocio")} · Soles (PEN) · Horario Lima</p>
           </div>
           <span class="badge stock-green">${state.remote ? "Nube activa" : "Modo local"}</span>
         </div>
@@ -5254,7 +5266,7 @@ function settingsView() {
           <div class="settings-row">
             <div class="settings-row-main">
               <strong>Datos para boletas y facturas</strong>
-              <span>${esc(tc.business_name || "XILIANA BOUTIQUE S.A.C.")} · RUC ${esc(tc.ruc || "20000000001")} · ${tc.tax_mode === "exonerated" ? "Exonerado (0%)" : "IGV 18% incluido"}</span>
+              <span>${esc(tc.business_name || state.company?.name || "Tu negocio")} · RUC ${esc(tc.ruc || "20000000001")} · ${tc.tax_mode === "exonerated" ? "Exonerado (0%)" : "IGV 18% incluido"}</span>
             </div>
             <div class="settings-row-actions">
               ${isOwner
@@ -5618,9 +5630,6 @@ function userModal(id) {
         active: self ? true : v.active === "on",
       }),
   );
-}
-function costModal(sku) {
-  return unifiedProductModal(sku);
 }
 const COMPANY_INDUSTRIES = [
   { id: "boutique", label: "Boutique / Moda", icon: "dress" },
@@ -7859,26 +7868,27 @@ async function transferModal(sku) {
 
   const activeBranches = distribution.filter((d) => d.is_active);
 
+  const renderDistributionCard = (prod, totalQty) => `
+    <div class="distribution-card">
+      <div class="distribution-product-info">
+        ${photo(prod)}
+        <div>
+          <strong>${esc(prod.name)}</strong>
+          <p>${esc(prod.sku)} · ${esc(prod.category || "Sin categoría")}</p>
+        </div>
+      </div>
+      <div class="distribution-total-badge">
+        <span class="subtle">Stock total empresa</span>
+        <strong>${totalQty} unid.</strong>
+      </div>
+    </div>`;
+
   // If fewer than 2 active branches exist, inform user
   if (activeBranches.length < 2) {
     modal(
       "Traslado de inventario",
       `<div class="transfer-modal-body">
-        <div class="distribution-inspector">
-          <div class="distribution-card">
-            <div class="distribution-product-info">
-              ${photo(p)}
-              <div>
-                <strong>${esc(p.name)}</strong>
-                <p>${esc(p.sku)} · ${esc(p.category || "Sin categoría")}</p>
-              </div>
-            </div>
-            <div class="distribution-total-badge">
-              <span class="subtle">Stock total empresa</span>
-              <strong>${totalOnHand} unid.</strong>
-            </div>
-          </div>
-        </div>
+        <div class="distribution-inspector">${renderDistributionCard(p, totalOnHand)}</div>
         <div class="notice">
           <strong>Se requieren al menos 2 sedes activas</strong>
           <p>Para trasladar stock entre sedes, registra o activa otra sede en el módulo de Sedes.</p>
@@ -7892,19 +7902,7 @@ async function transferModal(sku) {
 
   const inspectorHtml = `
     <div class="distribution-inspector">
-      <div class="distribution-card">
-        <div class="distribution-product-info">
-          ${photo(p)}
-          <div>
-            <strong>${esc(p.name)}</strong>
-            <p>${esc(p.sku)} · ${esc(p.category || "Sin categoría")}</p>
-          </div>
-        </div>
-        <div class="distribution-total-badge">
-          <span class="subtle">Stock total empresa</span>
-          <strong>${totalOnHand} unid.</strong>
-        </div>
-      </div>
+      ${renderDistributionCard(p, totalOnHand)}
       <div class="distribution-table-wrap">
         <table class="distribution-table">
           <thead>
@@ -8190,28 +8188,6 @@ async function optimizePhotoToWebp(file) {
   } finally {
     bmp?.close?.();
   }
-}
-async function selectedPhotos() {
-  const files = [...$("#new-images").files];
-  if (files.length > 3) throw Error("Selecciona hasta 3 fotografías.");
-  if (
-    files.some((f) => f.size > 5 * 1024 * 1024) ||
-    files.reduce((n, f) => n + f.size, 0) > 10 * 1024 * 1024
-  )
-    throw Error("Máximo 5 MB por foto y 10 MB en total.");
-  if (files.some((f) => !resolvePhotoMime(f)))
-    throw Error("Usa imágenes JPG, PNG o WebP.");
-  return Promise.all(
-    files.map(async (f) => {
-      const optimized = await optimizePhotoToWebp(f);
-      if (optimized) return optimized;
-      return {
-        data: (await readPhoto(f)).split(",")[1],
-        name: f.name,
-        type: resolvePhotoMime(f),
-      };
-    }),
-  );
 }
 function photoDraftModal(initialFiles = null) {
   return photoBatchStudioModal(initialFiles);
@@ -9226,7 +9202,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
         <div class="web-visibility-head">
           <label class="web-visibility-toggle">
             <input type="checkbox" name="web_published" id="prod-web-published" ${initialWebChecked ? "checked" : ""}>
-            <span>Mostrar en la página web (Xiliana Boutique)</span>
+            <span>Mostrar en la página web (${esc(state.company?.name || "Catálogo en vivo")})</span>
           </label>
           <span class="badge" id="prod-web-badge">Calculando…</span>
         </div>
@@ -9469,6 +9445,44 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
     const stagedEntries = photoQueue.filter((item) => item.kind === "staged");
     const stagedIndexMap = new Map(stagedEntries.map((item, idx) => [item, idx]));
 
+    const isWebPublishChecked =
+      WEB_CATEGORY_SET.has(canonicalCategory(v.category)) && Boolean($("#prod-web-published")?.checked);
+    const buildProductBasePayload = ({
+      skuVal,
+      qtyVal,
+      branchesVal,
+      sizeVal,
+      colorVal,
+      barcodesVal = collectedBarcodes,
+    }) => ({
+      name: v.name.trim(),
+      sku: skuVal,
+      category: v.category.trim(),
+      price_cents: priceCents,
+      cost_cents: costCents,
+      original_price_cents: originalPriceCents,
+      supplier_id: v.supplier_id || null,
+      location_id: primaryLocationId,
+      quantity: qtyVal,
+      branch_stocks: branchesVal,
+      size: sizeVal,
+      color: colorVal,
+      note: v.note ? v.note.trim() : "",
+      minimum_stock: minimumStock,
+      barcodes: barcodesVal,
+      web_published: isWebPublishChecked,
+    });
+    const syncSelectedSupplierRating = async () => {
+      const ratingSelectEl = $("#prod-supplier-rating", modalForm);
+      if (!v.supplier_id || !ratingSelectEl || !state.remote) return;
+      const chosenRating = ratingSelectEl.value ? Number(ratingSelectEl.value) : null;
+      const currentSup = (state.suppliers || []).find((s) => s.id === v.supplier_id);
+      if (currentSup && (currentSup.rating ?? null) !== chosenRating) {
+        await api("suppliers/rating", { id: v.supplier_id, rating: chosenRating });
+        currentSup.rating = chosenRating;
+      }
+    };
+
     // Validate optional extra colors/shades with their own photos
     const preparedExtraPayloads = [];
     if (usesFashionSpecs && !isDraft && extraColorVariants.length > 0) {
@@ -9500,22 +9514,14 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
             : { location_id: loc.id, enabled: false, quantity: null },
         );
         preparedExtraPayloads.push({
-          name: v.name.trim(),
-          sku: evSku,
-          category: v.category.trim(),
-          price_cents: priceCents,
-          cost_cents: costCents,
-          original_price_cents: originalPriceCents,
-          supplier_id: v.supplier_id || null,
-          location_id: primaryLocationId,
-          quantity: evQty,
-          branch_stocks: evBranchStocks,
-          size: evSize,
-          color: colName,
-          note: v.note ? v.note.trim() : "",
-          minimum_stock: minimumStock,
-          barcodes: [],
-          web_published: WEB_CATEGORY_SET.has(canonicalCategory(v.category)) && Boolean($("#prod-web-published")?.checked),
+          ...buildProductBasePayload({
+            skuVal: evSku,
+            qtyVal: evQty,
+            branchesVal: evBranchStocks,
+            sizeVal: evSize,
+            colorVal: colName,
+            barcodesVal: [],
+          }),
           images: ev.photos.map((f) => ({
             data: f.data,
             name: f.name,
@@ -9577,24 +9583,15 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
       );
       const coverItem = photoQueue[0] || null;
       const updatePayload = {
-        sku: p.sku,
+        ...buildProductBasePayload({
+          skuVal: p.sku,
+          qtyVal: quantity,
+          branchesVal: branchStocks,
+          sizeVal: v.size ? v.size.trim() : "",
+          colorVal: v.color ? v.color.trim() : "",
+        }),
         ...(finalMainSku !== p.sku ? { new_sku: finalMainSku } : {}),
         version: currentVersion,
-        name: v.name.trim(),
-        category: v.category.trim(),
-        price_cents: priceCents,
-        cost_cents: costCents,
-        original_price_cents: originalPriceCents,
-        supplier_id: v.supplier_id || null,
-        location_id: primaryLocationId,
-        quantity: quantity,
-        branch_stocks: branchStocks,
-        size: v.size ? v.size.trim() : "",
-        color: v.color ? v.color.trim() : "",
-        note: v.note ? v.note.trim() : "",
-        minimum_stock: minimumStock,
-        barcodes: collectedBarcodes,
-        web_published: WEB_CATEGORY_SET.has(canonicalCategory(v.category)) && Boolean($("#prod-web-published")?.checked),
         photo_order: photoOrder,
       };
 
@@ -9617,15 +9614,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
         updatePayload.images_retained = true;
       }
 
-      const ratingSelectEl = $("#prod-supplier-rating", modalForm);
-      if (v.supplier_id && ratingSelectEl && state.remote) {
-        const chosenRating = ratingSelectEl.value ? Number(ratingSelectEl.value) : null;
-        const currentSup = (state.suppliers || []).find((s) => s.id === v.supplier_id);
-        if (currentSup && (currentSup.rating ?? null) !== chosenRating) {
-          await api("suppliers/rating", { id: v.supplier_id, rating: chosenRating });
-          currentSup.rating = chosenRating;
-        }
-      }
+      await syncSelectedSupplierRating();
 
       if (preparedExtraPayloads.length > 0) {
         await api(state.remote ? "products/details" : "products/update", updatePayload);
@@ -9648,22 +9637,13 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
     // 6.C Create New Product or Complete Photo Draft
     const createPayload = {
       ...(isDraft ? { draft_id: draft.id } : {}),
-      name: v.name.trim(),
-      sku: generatedNewSku,
-      category: v.category.trim(),
-      price_cents: priceCents,
-      cost_cents: costCents,
-      original_price_cents: originalPriceCents,
-      supplier_id: v.supplier_id || null,
-      location_id: primaryLocationId,
-      quantity: quantity,
-      branch_stocks: branchStocks,
-      size: v.size ? v.size.trim() : "",
-      color: v.color ? v.color.trim() : "",
-      note: v.note ? v.note.trim() : "",
-      minimum_stock: minimumStock,
-      barcodes: collectedBarcodes,
-      web_published: WEB_CATEGORY_SET.has(canonicalCategory(v.category)) && Boolean($("#prod-web-published")?.checked),
+      ...buildProductBasePayload({
+        skuVal: generatedNewSku,
+        qtyVal: quantity,
+        branchesVal: branchStocks,
+        sizeVal: v.size ? v.size.trim() : "",
+        colorVal: v.color ? v.color.trim() : "",
+      }),
       images: stagedEntries.map((f) => ({
         data: f.data,
         name: f.name,
@@ -9671,15 +9651,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
       }))
     };
 
-    const ratingSelectEl = $("#prod-supplier-rating", modalForm);
-    if (v.supplier_id && ratingSelectEl && state.remote) {
-      const chosenRating = ratingSelectEl.value ? Number(ratingSelectEl.value) : null;
-      const currentSup = (state.suppliers || []).find((s) => s.id === v.supplier_id);
-      if (currentSup && (currentSup.rating ?? null) !== chosenRating) {
-        await api("suppliers/rating", { id: v.supplier_id, rating: chosenRating });
-        currentSup.rating = chosenRating;
-      }
-    }
+    await syncSelectedSupplierRating();
 
     const endpoint = isDraft ? "product-drafts/complete" : "products";
     if (!isDraft && !isEdit && multiVariantMode && usesFashionSpecs) {
@@ -9752,11 +9724,6 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
   let lastManualScrollAt = 0;
   let prevGuidedDone = { name: false, category: false, price: false, stock: false, photo: false };
   let guidedScrollTimer = null;
-
-  function ensureOptionalOpenFor(el) {
-    const det = el?.closest?.("details#prod-optional-details");
-    if (det && !det.open) det.open = true;
-  }
 
   function pulseGuidedStepCard(cardEl) {
     if (!cardEl) return;
@@ -11530,7 +11497,6 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
   }
 
   let dismissedGrouping = false;
-  const origRenderPhotoPreviews = renderPhotoPreviews;
   const syncGroupingBanner = () => {
     if (!groupingPrompt || isEdit || isDraft) return;
     groupingPrompt.hidden = !(photoQueue.length >= 2 && !dismissedGrouping);
@@ -11606,16 +11572,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
     for (const ev of extraColorVariants) {
       if (ev.sku) taken.add(String(ev.sku).trim().toUpperCase());
     }
-    for (let i = 0; i < 40; i++) {
-      const candidate = String(Math.floor(1000 + Math.random() * 9000));
-      if (!taken.has(candidate)) return candidate;
-    }
-    let seq = 10000;
-    for (const code of taken) {
-      if (/^\d+$/.test(code)) seq = Math.max(seq, Number(code) + 1);
-    }
-    while (taken.has(String(seq))) seq++;
-    return String(seq);
+    return generateRandom4DigitSku(taken);
   };
 
   const addFilesToExtraVariant = async (ecIdx, filesList) => {
@@ -11913,9 +11870,6 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
   initialProg.steps.forEach((s) => { prevGuidedDone[s.key] = s.done; });
   guidedReady = true;
 }
-function productModal(draft = null) {
-  return unifiedProductModal(null, draft);
-}
 function archiveModal(sku) {
   const p = state.products.find((p) => p.sku === sku),
     archived = !p.archived_at;
@@ -12109,7 +12063,7 @@ async function cashZReportModal(sessionId) {
       `Arqueo Z · ${esc(s.location_name || "Sede principal")}`,
       `<div class="receipt-print-area">
         <div class="receipt-emisor">
-          <strong>${esc(tc.business_name || "XILIANA BOUTIQUE S.A.C.")}</strong>
+          <strong>${esc(tc.business_name || state.company?.name || "Mi negocio")}</strong>
           <span>RUC: ${esc(tc.ruc || "20000000001")} · SEDE: ${esc(s.location_name || "Sede principal")}</span>
           <small>REPORTE Z DE CIERRE DE CAJA</small>
         </div>
@@ -12571,7 +12525,7 @@ function receipt(s) {
       </div>
       <div class="receipt-emisor official-emisor-grid">
         <div>
-          <strong>${esc(tc.business_name || "XILIANA BOUTIQUE S.A.C.")}</strong>
+          <strong>${esc(tc.business_name || state.company?.name || "Mi negocio")}</strong>
           <span>${esc(tc.trade_name || state.company?.name || "Tienda Principal")}</span>
           <small>${esc(tc.fiscal_address || "Lima, Perú")}</small>
         </div>
@@ -13332,10 +13286,10 @@ function taxConfigModal() {
       <label class="field"><span>Modalidad de comprobantes</span><select name="doc_mode"><option value="sunat" ${tc.doc_mode !== "nv_only" ? "selected" : ""}>Boletas (B001), Facturas (F001) y Notas de Venta</option><option value="nv_only" ${tc.doc_mode === "nv_only" ? "selected" : ""}>Solo Notas de Venta internas (sin envío tributario)</option></select></label>
       <label class="field"><span>Ambiente de conexión directa SUNAT</span><select name="environment" id="tax-cfg-env"><option value="test" ${tc.environment !== "live" ? "selected" : ""}>Pruebas Directas · SUNAT Beta (e-beta.sunat.gob.pe)</option><option value="live" ${tc.environment === "live" ? "selected" : ""}>Producción Directa en Vivo (e-factura.sunat.gob.pe)</option></select></label>
       ${field("RUC del negocio (11 dígitos)", "ruc", "text", tc.ruc || "20000000001", 'id="tax-cfg-ruc" required maxlength="11"')}
-      ${field("Razón Social", "business_name", "text", tc.business_name || "XILIANA BOUTIQUE S.A.C.", 'id="tax-cfg-legal" required maxlength="160"')}
-      ${field("Nombre comercial", "trade_name", "text", tc.trade_name || "Xiliana Boutique", 'id="tax-cfg-trade" required maxlength="120"')}
+      ${field("Razón Social", "business_name", "text", tc.business_name || state.company?.name || "Mi negocio", 'id="tax-cfg-legal" required maxlength="160"')}
+      ${field("Nombre comercial", "trade_name", "text", tc.trade_name || state.company?.name || "Mi negocio", 'id="tax-cfg-trade" required maxlength="120"')}
       ${field("Código de distrito (Ubigeo INEI)", "ubigeo", "text", tc.ubigeo || "150113", 'id="tax-cfg-ubigeo" maxlength="6"')}
-      <label class="field full"><span>Dirección fiscal registrada</span><input name="fiscal_address" id="tax-cfg-addr" value="${esc(tc.fiscal_address || "AV. HORACIO URTEAGA 1438 TIENDA 166, JESUS MARIA, LIMA")}" required maxlength="240"></label>
+      <label class="field full"><span>Dirección fiscal registrada</span><input name="fiscal_address" id="tax-cfg-addr" value="${esc(tc.fiscal_address || state.company?.address || "Lima, Perú")}" required maxlength="240"></label>
       <label class="field full"><span>Afectación de IGV</span><select name="tax_mode"><option value="igv18" ${tc.tax_mode !== "exonerated" ? "selected" : ""}>Operación Gravada · Con IGV 18% incluido en precios (Catálogo 07 cód. 10)</option><option value="exonerated" ${tc.tax_mode === "exonerated" ? "selected" : ""}>Operación Exonerada de IGV · 0% (Amazonía / Régimen exonerado cód. 20)</option></select></label>
       <label class="check-field field full"><input name="auto_send_sunat" type="checkbox" ${tc.auto_send_sunat !== false ? "checked" : ""}> Transmitir automáticamente cada Boleta o Factura directo al Web Service de SUNAT al cobrar</label>
     </div>

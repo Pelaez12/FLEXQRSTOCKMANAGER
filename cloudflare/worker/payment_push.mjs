@@ -534,8 +534,21 @@ export async function listPaymentAlerts(env, user, { since = 0, locationId = "" 
   const cid = companyOf(user);
   const cfg = await first(db, "SELECT * FROM payment_push_config WHERE company_id = ?", cid);
   const now = epoch();
-  const minTs = Math.max(Number(since) || 0, now - 43200);
   const cleanLoc = cleanStr(locationId, 80);
+  if (!cfg) {
+    return {
+      enabled: false,
+      paused: false,
+      is_within_work_hours: false,
+      work_start_hhmm: "09:00",
+      work_end_hhmm: "21:00",
+      last_heartbeat_at: null,
+      location_filter: cleanLoc,
+      server_time: now,
+      payments: [],
+    };
+  }
+  const minTs = Math.max(Number(since) || 0, now - 43200);
   const rows = cleanLoc
     ? (await all(
         db,

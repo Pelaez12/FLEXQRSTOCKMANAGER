@@ -20,8 +20,6 @@ text_files = {
     '/citas.js': ('cloudflare/worker/citas.js', 'application/javascript; charset=utf-8'),
     '/conectar-apk.js': ('cloudflare/worker/conectar_apk.js', 'application/javascript; charset=utf-8'),
     '/docs/04-CULQI.md': ('docs/04-CULQI.md', 'text/plain; charset=utf-8'),
-    '/docs/08-CLOUDFLARE-D1.md': ('docs/08-CLOUDFLARE-D1.md', 'text/plain; charset=utf-8'),
-    '/docs/10-BRECHAS-SHOPIFY.md': ('docs/10-BRECHAS-SHOPIFY.md', 'text/plain; charset=utf-8'),
     '/docs/12-AUDITORIA-RENIEC-SUNAT.md': ('docs/12-AUDITORIA-RENIEC-SUNAT.md', 'text/plain; charset=utf-8'),
 }
 

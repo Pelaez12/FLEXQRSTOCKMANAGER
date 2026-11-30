@@ -27,6 +27,22 @@ export async function hasMultiCompany(db) {
   }
 }
 
+const _taxSeriesMcCache = new WeakMap();
+export async function hasCompanyTaxSeries(db) {
+  if (!db || typeof db !== "object") return false;
+  if (_taxSeriesMcCache.has(db)) return _taxSeriesMcCache.get(db);
+  try {
+    const row = await db
+      .prepare("SELECT 1 AS ok FROM pragma_table_info('tax_series') WHERE name='company_id'")
+      .first();
+    const ok = Boolean(row?.ok);
+    _taxSeriesMcCache.set(db, ok);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 const scopedEntityKey = (cid, cleanName) =>
   cid === DEFAULT_COMPANY_ID ? cleanName : `${cid}::${cleanName}`;
 
@@ -1682,7 +1698,6 @@ export async function updateProductDetails(env, user, p) {
     }
     resultingOnHand = counted === 0 ? null : sum;
   }
-  const resultingAvailable = resultingOnHand === null ? null : resultingOnHand - Number(old.reserved || 0);
 
   let nextWebPublished = cid === DEFAULT_COMPANY_ID && old.web_published ? 1 : 0;
   if (cid !== DEFAULT_COMPANY_ID) {
@@ -2383,15 +2398,6 @@ export async function createProduct(env, user, p, existingDraft = null) {
         catalogId = "CUSTOM-" + crypto.randomUUID();
       }
     }
-    const branchStockSum = Array.isArray(p.branch_stocks) && p.branch_stocks.length > 0
-      ? p.branch_stocks.reduce((acc, bs) => {
-          const bq =
-            bs.enabled === false || bs.quantity === null || bs.quantity === undefined || bs.quantity === ""
-              ? null
-              : quant(bs.quantity);
-          return bq === null ? acc : (acc === null ? 0 : acc) + bq;
-        }, null)
-      : quantity;
     if (p.draft !== true && (p.web_published === true || p.web_published === 1) && cid === DEFAULT_COMPANY_ID) {
       if (!isWebCardCategory(category)) {
         fail(400, "Esta categoría aún no tiene sección en la página web; el producto se guardará solo en tu tienda.");
@@ -2636,7 +2642,10 @@ export async function sale(env, user, p, internalOpts = {}) {
       fail(403, "Alcanzaste los 300 comprobantes SUNAT mensuales del Plan Emprendedor (S/ 69.90/mes). Usa Nota de Venta o sube al Plan Negocio (S/ 119.90/mes).");
     }
   }
-  const serieRow = await first(db, "SELECT current_number FROM tax_series WHERE serie=?", serie);
+  const taxScoped = mc && (await hasCompanyTaxSeries(db));
+  const serieRow = taxScoped
+    ? await first(db, "SELECT current_number FROM tax_series WHERE company_id=? AND serie=?", cid, serie)
+    : await first(db, "SELECT current_number FROM tax_series WHERE serie=?", serie);
   if (!location) fail(400, "Selecciona una sede activa para la venta.");
   const splitList = isMixed
     ? p.split_payments.map((sp) => {
@@ -2943,42 +2952,82 @@ export async function sale(env, user, p, internalOpts = {}) {
               effectiveReference,
               locationId,
             )),
-    stmt(
-      db,
-      "INSERT INTO tax_series(serie, doc_type, current_number) VALUES(?,?,?) ON CONFLICT(serie) DO UPDATE SET current_number=excluded.current_number",
-      serie,
-      docType,
-      correlativo,
-    ),
-    stmt(
-      db,
-      "INSERT INTO tax_documents(id,order_id,doc_type,serie,correlativo,number_formatted,environment,issuer_ruc,customer_doc_type,customer_doc_number,customer_name,customer_address,currency,tax_mode,subtotal_cents,igv_cents,total_cents,sunat_status,sunat_code,sunat_description,digest_value,xml_signed,cdr_xml,issued_at,sent_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-      taxDocDraft.id,
-      id,
-      docType,
-      serie,
-      correlativo,
-      numberFormatted,
-      taxDocDraft.environment,
-      taxDocDraft.issuer_ruc,
-      customerDocType,
-      customerDocNumber,
-      customer,
-      customerAddress,
-      "PEN",
-      taxMode,
-      subtotalCents,
-      igvCents,
-      total,
-      sunatResult.sunat_status,
-      sunatResult.sunat_code,
-      sunatResult.sunat_description,
-      sunatResult.digest_value,
-      sunatResult.xml_signed,
-      sunatResult.cdr_xml,
-      time,
-      sunatResult.sent_at,
-    ),
+    taxScoped
+      ? stmt(
+          db,
+          "INSERT INTO tax_series(company_id, serie, doc_type, current_number) VALUES(?,?,?,?) ON CONFLICT(company_id, serie) DO UPDATE SET current_number=excluded.current_number",
+          cid,
+          serie,
+          docType,
+          correlativo,
+        )
+      : stmt(
+          db,
+          "INSERT INTO tax_series(serie, doc_type, current_number) VALUES(?,?,?) ON CONFLICT(serie) DO UPDATE SET current_number=excluded.current_number",
+          serie,
+          docType,
+          correlativo,
+        ),
+    taxScoped
+      ? stmt(
+          db,
+          "INSERT INTO tax_documents(id,company_id,order_id,doc_type,serie,correlativo,number_formatted,environment,issuer_ruc,customer_doc_type,customer_doc_number,customer_name,customer_address,currency,tax_mode,subtotal_cents,igv_cents,total_cents,sunat_status,sunat_code,sunat_description,digest_value,xml_signed,cdr_xml,issued_at,sent_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+          taxDocDraft.id,
+          cid,
+          id,
+          docType,
+          serie,
+          correlativo,
+          numberFormatted,
+          taxDocDraft.environment,
+          taxDocDraft.issuer_ruc,
+          customerDocType,
+          customerDocNumber,
+          customer,
+          customerAddress,
+          "PEN",
+          taxMode,
+          subtotalCents,
+          igvCents,
+          total,
+          sunatResult.sunat_status,
+          sunatResult.sunat_code,
+          sunatResult.sunat_description,
+          sunatResult.digest_value,
+          sunatResult.xml_signed,
+          sunatResult.cdr_xml,
+          time,
+          sunatResult.sent_at,
+        )
+      : stmt(
+          db,
+          "INSERT INTO tax_documents(id,order_id,doc_type,serie,correlativo,number_formatted,environment,issuer_ruc,customer_doc_type,customer_doc_number,customer_name,customer_address,currency,tax_mode,subtotal_cents,igv_cents,total_cents,sunat_status,sunat_code,sunat_description,digest_value,xml_signed,cdr_xml,issued_at,sent_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+          taxDocDraft.id,
+          id,
+          docType,
+          serie,
+          correlativo,
+          numberFormatted,
+          taxDocDraft.environment,
+          taxDocDraft.issuer_ruc,
+          customerDocType,
+          customerDocNumber,
+          customer,
+          customerAddress,
+          "PEN",
+          taxMode,
+          subtotalCents,
+          igvCents,
+          total,
+          sunatResult.sunat_status,
+          sunatResult.sunat_code,
+          sunatResult.sunat_description,
+          sunatResult.digest_value,
+          sunatResult.xml_signed,
+          sunatResult.cdr_xml,
+          time,
+          sunatResult.sent_at,
+        ),
   );
 
   // Auto-registrar o actualizar cliente si proporcionó DNI, RUC o WhatsApp válido
@@ -4558,17 +4607,6 @@ export async function updateCompany(env, user, p) {
   }
   const db = env.XILIANA_DB;
   if (!(await hasMultiCompany(db))) fail(503, "Módulo multi-empresas pendiente de migración.");
-  await ensureSubscriptionSchema(db);
-  if (!isSuperAdminUser(user)) {
-    const [ownedRow, extraRow] = await Promise.all([
-      first(db, "SELECT COUNT(*) AS n FROM company_memberships cm JOIN companies c ON c.id=cm.company_id WHERE cm.user_id=? AND cm.role='owner' AND cm.active=1 AND c.active=1", user.id),
-      first(db, "SELECT COALESCE(SUM(cs.addon_extra_companies),0) AS extra FROM company_subscriptions cs JOIN company_memberships cm ON cm.company_id=cs.company_id WHERE cm.user_id=? AND cm.role='owner' AND cm.active=1", user.id),
-    ]);
-    const maxAllowed = 1 + Number(extraRow?.extra || 0);
-    if (Number(ownedRow?.n || 0) >= maxAllowed) {
-      fail(403, "Tu suscripción actual incluye 1 empresa / RUC. Para crear otra empresa contrata el complemento Empresa Adicional (+ S/ 79.90/mes).");
-    }
-  }
   const targetId = text(p.id, 80) || companyOf(user);
   const old = await first(db, "SELECT * FROM companies WHERE id=? AND active=1", targetId);
   if (!old) fail(404, "Empresa no encontrada.");
@@ -4629,17 +4667,6 @@ export async function updateCompany(env, user, p) {
 export async function switchActiveCompany(env, user, p) {
   const db = env.XILIANA_DB;
   if (!(await hasMultiCompany(db))) fail(503, "Módulo multi-empresas pendiente de migración.");
-  await ensureSubscriptionSchema(db);
-  if (!isSuperAdminUser(user)) {
-    const [ownedRow, extraRow] = await Promise.all([
-      first(db, "SELECT COUNT(*) AS n FROM company_memberships cm JOIN companies c ON c.id=cm.company_id WHERE cm.user_id=? AND cm.role='owner' AND cm.active=1 AND c.active=1", user.id),
-      first(db, "SELECT COALESCE(SUM(cs.addon_extra_companies),0) AS extra FROM company_subscriptions cs JOIN company_memberships cm ON cm.company_id=cs.company_id WHERE cm.user_id=? AND cm.role='owner' AND cm.active=1", user.id),
-    ]);
-    const maxAllowed = 1 + Number(extraRow?.extra || 0);
-    if (Number(ownedRow?.n || 0) >= maxAllowed) {
-      fail(403, "Tu suscripción actual incluye 1 empresa / RUC. Para crear otra empresa contrata el complemento Empresa Adicional (+ S/ 79.90/mes).");
-    }
-  }
   const targetId = text(p.company_id, 80);
   if (!targetId) fail(400, "Selecciona una empresa válida.");
   const company = await first(

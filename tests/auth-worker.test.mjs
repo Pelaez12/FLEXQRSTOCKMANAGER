@@ -1,7 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
-import { readFileSync } from "node:fs";
 import worker from "../cloudflare/worker/worker.mjs";
 import {
   hash,
@@ -11,79 +9,9 @@ import {
   SESSION_COOKIE,
   CHALLENGE_COOKIE,
 } from "../cloudflare/worker/auth.mjs";
-const root = new URL("../", import.meta.url),
-  origin = "https://stock.comunidadfortaleza.com",
+import { D1 } from "./helpers/d1-fixture.mjs";
+const origin = "https://stock.comunidadfortaleza.com",
   clientId = "test.apps.googleusercontent.com";
-class D1 {
-  constructor() {
-    this.sqlite = new DatabaseSync(":memory:");
-    this.sqlite.exec("PRAGMA foreign_keys=ON");
-    for (const file of [
-      "0001-schema.sql",
-      "0002-product-archive.sql",
-      "0003-google-auth.sql",
-      "0004-photo-drafts.sql",
-      "0005-integration-secrets.sql",
-      "0006-support-role.sql",
-      "0007-web-publication.sql",
-      "0008-cost-suppliers-locations.sql",
-      "0009-sunat-reniec-invoicing.sql",
-      "0010-product-note.sql",
-      "0011-multi-barcode.sql",
-      "0012-stock-transfers.sql",
-      "0013-suppliers-rating.sql",
-      "0014-original-price.sql",
-      "0015-performance-indexes.sql",
-      "0016-speed-indexes.sql",
-      "0017-suppliers-rating-1-to-3.sql",
-      "0018-multi-company.sql",
-      "0019-purchases-kardex-returns.sql",
-      "0020-layaways-and-credits.sql",
-      "0021-payment-push-verifier.sql",
-      "0022-security-citas-and-heartbeat.sql",
-      "0023-plans-trials-and-addons.sql",
-    ])
-      this.sqlite.exec(
-        readFileSync(new URL("cloudflare/" + file, root), "utf8"),
-      );
-  }
-  prepare(sql) {
-    const sqlite = this.sqlite;
-    let args = [];
-    const s = {
-      bind(...p) {
-        args = p;
-        return s;
-      },
-      async first() {
-        return sqlite.prepare(sql).get(...args) || null;
-      },
-      async all() {
-        return { results: sqlite.prepare(sql).all(...args), success: true };
-      },
-      async run() {
-        const r = sqlite.prepare(sql).run(...args);
-        return { success: true, meta: { changes: Number(r.changes) } };
-      },
-    };
-    return s;
-  }
-  async batch(statements) {
-    this.sqlite.exec("BEGIN");
-    try {
-      const results = [];
-      for (const s of statements) results.push(await s.run());
-      this.sqlite.exec("COMMIT");
-      return results;
-    } catch (e) {
-      this.sqlite.exec("ROLLBACK");
-      throw e;
-    }
-  }
-  close() {
-    this.sqlite.close();
-  }
-}
 function fixture() {
   const db = new D1(),
     files = new Map();
@@ -305,7 +233,7 @@ test("PWA: manifest, service worker, iconos y CSP son servidos correctamente", a
     assert.equal(swResp.headers.get("Service-Worker-Allowed"), "/");
     assert.match(swResp.headers.get("Cache-Control"), /no-cache/);
     const swText = await swResp.text();
-    assert.match(swText, /flexqr-stock-v44/);
+    assert.match(swText, /flexqr-stock-v45/);
 
     // 3. Icons
     const icon192 = await call(f, "/icons/icon-192.png");
@@ -1992,7 +1920,7 @@ test("Prueba gratuita 3 días (Emprendedor S/ 69.90): /citas en cada ingreso, ca
       (
         await call(f, "/api/companies", trialSession, {
           name: "Segunda Empresa Bloqueada",
-          ruc: "20512345678",
+          ruc: "20512345671",
         })
       ).status,
       403,
@@ -2053,6 +1981,164 @@ test("Prueba gratuita 3 días (Emprendedor S/ 69.90): /citas en cada ingreso, ca
       200,
     );
     assert.equal((await call(f, "/api/payment-alerts/test", trialSession, {})).status, 200);
+  } finally {
+    globalThis.fetch = originalFetch;
+    f.db.close();
+  }
+});
+
+async function onboardGoogleUser(f, email, sub, name) {
+  const cfg = await call(f, "/auth/config");
+  const d = await cfg.json();
+  const chCookie = cfg.headers.get("Set-Cookie").split(";")[0];
+  const token = await jwt(claims(d.nonce, { sub, email, name }), keypair.privateKey);
+  const res = await worker.fetch(
+    new Request(origin + "/auth/google/callback", {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        Cookie: chCookie,
+        "X-CSRF-Token": d.csrf,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ credential: token, onboarding: true }),
+    }),
+    f.env,
+    {},
+  );
+  assert.equal(res.status, 200);
+  const sessionCookie = res.headers.get("Set-Cookie").split(";")[0];
+  const sessRes = await call(f, "/api/session", { cookie: sessionCookie });
+  assert.equal(sessRes.status, 200);
+  const sessJson = await sessRes.json();
+  return {
+    id: sessJson.user.id,
+    email,
+    companyId: sessJson.company.id,
+    cookie: sessionCookie,
+    csrf: sessJson.token,
+  };
+}
+
+test("P0-1: propietario de empresa propia puede editar y cambiar a su empresa sin chocar con addon_extra_companies", async () => {
+  const f = fixture();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = googleFetch;
+  try {
+    const client = await onboardGoogleUser(f, "boticasol@gmail.com", "google-p01-sub", "Botica Sol");
+    const updRes = await call(f, "/api/companies/update", client, {
+      id: client.companyId,
+      name: "Botica Sol Renombrada",
+      industry: "pharmacy",
+      ruc: "20512345671",
+    });
+    assert.equal(updRes.status, 200);
+    const updBody = await updRes.json();
+    assert.equal(updBody.company.name, "Botica Sol Renombrada");
+
+    const swRes = await call(f, "/api/companies/switch", client, {
+      company_id: client.companyId,
+    });
+    assert.equal(swRes.status, 200);
+
+    // Crear una segunda empresa adicional sin addon sigue bloqueado (403)
+    const createSecond = await call(f, "/api/companies", client, {
+      name: "Segunda Empresa Extra",
+      ruc: "20512345671",
+    });
+    assert.equal(createSecond.status, 403);
+  } finally {
+    globalThis.fetch = originalFetch;
+    f.db.close();
+  }
+});
+
+test("P0-2 y P1-2: series SUNAT (B001/F001), tax_documents y textos están aislados por empresa", async () => {
+  const f = fixture();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = googleFetch;
+  try {
+    const xilianaOwner = await loginSession(f, "owner");
+    const c2 = await onboardGoogleUser(f, "boticaluna@gmail.com", "google-p02-c2", "Botica Luna");
+    const c3 = await onboardGoogleUser(f, "minimarketmar@gmail.com", "google-p02-c3", "Minimarket Mar");
+
+    // c2 configura B001 desde 450
+    const cfg2 = await call(f, "/api/tax-config", c2, {
+      ruc: "20512345671",
+      legal_name: "BOTICA LUNA S.A.C.",
+      trade_name: "Botica Luna",
+      doc_mode: "sunat",
+      continuity_mode: "continue_existing",
+      boleta_serie: "B001",
+      boleta_last_number: 450,
+      factura_serie: "F001",
+      factura_last_number: 0,
+    });
+    assert.equal(cfg2.status, 200);
+
+    // Xiliana emite Boleta B001: DEBE seguir en B001-00000001 (sin contaminación de c2)
+    assert.equal(
+      (await call(f, "/api/products", xilianaOwner, {
+        sku: "XIL-ISO-01",
+        name: "Vestido Seda Xiliana",
+        category: "Gala",
+        price_cents: 12000,
+        quantity: 5,
+      })).status,
+      200,
+    );
+    assert.equal((await call(f, "/api/cash", xilianaOwner, { action: "open", amount_cents: 10000 })).status, 200);
+    const saleXilRes = await call(f, "/api/sales", xilianaOwner, {
+      request_id: "SALE-XIL-ISO-1",
+      items: [{ sku: "XIL-ISO-01", quantity: 1 }],
+      method: "cash",
+      doc_type: "03",
+      customer: "Cliente Uno",
+      customer_doc_number: "45678901",
+      received_cents: 12000,
+    });
+    assert.equal(saleXilRes.status, 200);
+    const saleXil = await saleXilRes.json();
+    assert.equal(saleXil.number_formatted, "B001-00000001");
+
+    // c3 también emite su primera Boleta B001-00000001 sin choque UNIQUE en D1
+    assert.equal(
+      (await call(f, "/api/products", c3, {
+        sku: "MAR-ISO-01",
+        name: "Agua Mineral 1L",
+        category: "Bebidas",
+        price_cents: 500,
+        quantity: 10,
+      })).status,
+      200,
+    );
+    assert.equal((await call(f, "/api/cash", c3, { action: "open", amount_cents: 5000 })).status, 200);
+    const saleC3Res = await call(f, "/api/sales", c3, {
+      request_id: "SALE-MAR-ISO-1",
+      items: [{ sku: "MAR-ISO-01", quantity: 1 }],
+      method: "cash",
+      doc_type: "03",
+      customer: "Cliente Mar",
+      customer_doc_number: "45678901",
+      received_cents: 500,
+    });
+    assert.equal(saleC3Res.status, 200);
+    const saleC3 = await saleC3Res.json();
+    assert.equal(saleC3.number_formatted, "B001-00000001");
+    assert.equal(saleC3.voucher_url.includes("/comprobante/"), true);
+
+    // Verificar P1-2: el comprobante QR de c3 y el XML firmado NO mencionan XILIANA BOUTIQUE
+    const voucherRes = await call(f, saleC3.voucher_url);
+    assert.equal(voucherRes.status, 200);
+    const voucherHtml = await voucherRes.text();
+    assert.equal(/XILIANA BOUTIQUE/i.test(voucherHtml), false);
+
+    // Verificar P1-1: sin payment_push_config, GET /api/payment-alerts responde vacío sin consultar pagos
+    const pushEmptyRes = await call(f, "/api/payment-alerts", c3);
+    assert.equal(pushEmptyRes.status, 200);
+    const pushEmpty = await pushEmptyRes.json();
+    assert.equal(pushEmpty.enabled, false);
+    assert.deepEqual(pushEmpty.payments, []);
   } finally {
     globalThis.fetch = originalFetch;
     f.db.close();

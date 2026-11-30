@@ -1,4 +1,4 @@
-import { all, first, mutate, companyOf, hasMultiCompany } from "./db.mjs";
+import { all, first, mutate, companyOf, hasMultiCompany, hasCompanyTaxSeries } from "./db.mjs";
 import { epoch, fail, DEFAULT_COMPANY_ID } from "./auth.mjs";
 
 const enc = new TextEncoder();
@@ -440,8 +440,10 @@ const asnInt = (buf) => {
   return derTag(0x02, u8[0] & 0x80 ? concatBytes(new Uint8Array([0]), u8) : u8);
 };
 
-export async function getOrCreateTestCertificate(ruc = "20000000001") {
-  if (cachedTestCert && cachedTestCert.ruc === ruc) return cachedTestCert;
+export async function getOrCreateTestCertificate(ruc = "20000000001", orgName = "FLEXQR COMERCIO PERU") {
+  const safeOrg = String(orgName || "FLEXQR COMERCIO PERU").trim().slice(0, 80) || "FLEXQR COMERCIO PERU";
+  const cacheKey = `${ruc}|${safeOrg}`;
+  if (cachedTestCert && cachedTestCert.cacheKey === cacheKey) return cachedTestCert;
   const keyPair = await crypto.subtle.generateKey(
     {
       name: "RSASSA-PKCS1-v1_5",
@@ -459,7 +461,7 @@ export async function getOrCreateTestCertificate(ruc = "20000000001") {
   );
   const name = asnSeq(
     asnSet(asnSeq(asnOid([0x55, 0x04, 0x06]), asnPrintable("PE"))),
-    asnSet(asnSeq(asnOid([0x55, 0x04, 0x0a]), asnUtf8("XILIANA BOUTIQUE S.A.C."))),
+    asnSet(asnSeq(asnOid([0x55, 0x04, 0x0a]), asnUtf8(safeOrg))),
     asnSet(asnSeq(asnOid([0x55, 0x04, 0x03]), asnUtf8(ruc))),
   );
   const validity = asnSeq(asnUtcTime("250101000000Z"), asnUtcTime("301231235959Z"));
@@ -472,6 +474,7 @@ export async function getOrCreateTestCertificate(ruc = "20000000001") {
 
   cachedTestCert = {
     ruc,
+    cacheKey,
     privateKey: keyPair.privateKey,
     certBase64: toBase64(certDer),
     source: "integrado_x509_rsa2048",
@@ -596,7 +599,7 @@ export function buildSunatStatus(taxCfg = {}, credentialFieldsList = []) {
     doc_mode: taxCfg?.doc_mode || "sunat",
     auto_send_sunat: taxCfg?.auto_send_sunat !== false,
     ruc: taxCfg?.ruc || SUNAT_DEVELOPER_PRESETS.ruc,
-    legal_name: taxCfg?.legal_name || taxCfg?.business_name || "XILIANA BOUTIQUE S.A.C.",
+    legal_name: taxCfg?.legal_name || taxCfg?.business_name || "MI NEGOCIO",
     tax_mode: taxCfg?.tax_mode || "igv18",
     endpoint,
     endpoint_beta: SUNAT_DEVELOPER_PRESETS.endpoint_beta,
@@ -725,6 +728,179 @@ export async function extractFirstXmlFromZip(zipBytes) {
     }
   }
   return null;
+}
+
+async function signUblDocument(unsignedC14N, nsRoot, cert) {
+  const digestBuf = await crypto.subtle.digest("SHA-256", enc.encode(unsignedC14N));
+  const digestValue = toBase64(new Uint8Array(digestBuf));
+
+  const signedInfoBody = `<ds:CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"></ds:CanonicalizationMethod>
+<ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"></ds:SignatureMethod>
+<ds:Reference URI="">
+<ds:Transforms>
+<ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"></ds:Transform>
+</ds:Transforms>
+<ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod>
+<ds:DigestValue>${digestValue}</ds:DigestValue>
+</ds:Reference>`;
+
+  const signedInfoC14N = `<ds:SignedInfo ${nsRoot}>\n${signedInfoBody}\n</ds:SignedInfo>`;
+  const sigBuf = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", cert.privateKey, enc.encode(signedInfoC14N));
+  const signatureValue = toBase64(new Uint8Array(sigBuf));
+
+  const signatureXml = `<ds:Signature Id="SignatureSP">
+<ds:SignedInfo>
+${signedInfoBody}
+</ds:SignedInfo>
+<ds:SignatureValue>${signatureValue}</ds:SignatureValue>
+<ds:KeyInfo>
+<ds:X509Data>
+<ds:X509Certificate>${cert.certBase64}</ds:X509Certificate>
+</ds:X509Data>
+</ds:KeyInfo>
+</ds:Signature>`;
+
+  const xmlSigned =
+    `<?xml version="1.0" encoding="UTF-8"?>\n` +
+    unsignedC14N.replace(
+      "<ext:ExtensionContent></ext:ExtensionContent>",
+      `<ext:ExtensionContent>${signatureXml}</ext:ExtensionContent>`,
+    );
+
+  return { xmlSigned, digestValue };
+}
+
+async function sendSunatZipSoap({
+  endpoint,
+  solUser,
+  solPassword,
+  fileBase,
+  zipBase64,
+  defaultAcceptedDesc,
+  unavailableDesc,
+  networkPendingDesc,
+  xmlSigned,
+  digestValue,
+  certSource,
+  includeCertSource = false,
+}) {
+  const extra = includeCertSource ? { cert_source: certSource } : {};
+  const soapEnvelope = `<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ser="http://service.sunat.gob.pe" xmlns:wsse="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd">
+  <soapenv:Header>
+    <wsse:Security>
+      <wsse:UsernameToken>
+        <wsse:Username>${xmlEscape(solUser)}</wsse:Username>
+        <wsse:Password>${xmlEscape(solPassword)}</wsse:Password>
+      </wsse:UsernameToken>
+    </wsse:Security>
+  </soapenv:Header>
+  <soapenv:Body>
+    <ser:sendBill>
+      <fileName>${fileBase}.zip</fileName>
+      <contentFile>${zipBase64}</contentFile>
+    </ser:sendBill>
+  </soapenv:Body>
+</soapenv:Envelope>`;
+
+  const basicAuth = toBase64(enc.encode(`${solUser}:${solPassword}`));
+  let lastSoapText = "";
+  let lastStatus = 0;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      if (attempt > 0) await new Promise((r) => setTimeout(r, 140 * attempt));
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "text/xml; charset=utf-8",
+          SOAPAction: "urn:sendBill",
+          Authorization: `Basic ${basicAuth}`,
+          Connection: "close",
+        },
+        body: soapEnvelope,
+      });
+      lastStatus = res.status;
+      lastSoapText = await res.text();
+      const appRespMatch = lastSoapText.match(
+        /<(?:[a-z0-9_-]+:)?applicationResponse\b[^>]*>([\s\S]*?)<\/(?:[a-z0-9_-]+:)?applicationResponse>/i,
+      );
+      if (appRespMatch) {
+        const cdrZipBytes = fromBase64(appRespMatch[1].replace(/\s+/g, ""));
+        const cdrFile = await extractFirstXmlFromZip(cdrZipBytes);
+        const cdrXml = cdrFile?.content || "";
+        const code =
+          cdrXml.match(/<(?:[a-z0-9_-]+:)?ResponseCode\b[^>]*>([^<]+)<\/(?:[a-z0-9_-]+:)?ResponseCode>/i)?.[1]?.trim() ||
+          "0";
+        const desc =
+          cdrXml.match(/<(?:[a-z0-9_-]+:)?Description\b[^>]*>([^<]+)<\/(?:[a-z0-9_-]+:)?Description>/i)?.[1]?.trim() ||
+          defaultAcceptedDesc;
+        return {
+          sunat_status: code === "0" ? "accepted" : "observed",
+          sunat_code: code,
+          sunat_description: desc,
+          digest_value: digestValue,
+          xml_signed: xmlSigned,
+          cdr_xml: cdrXml,
+          sent_at: epoch(),
+          ...extra,
+        };
+      }
+      const faultCode = lastSoapText.match(
+        /<(?:[a-z0-9_-]+:)?faultcode\b[^>]*>([^<]+)<\/(?:[a-z0-9_-]+:)?faultcode>/i,
+      )?.[1]?.trim();
+      const faultString = lastSoapText.match(
+        /<(?:[a-z0-9_-]+:)?faultstring\b[^>]*>([\s\S]*?)<\/(?:[a-z0-9_-]+:)?faultstring>/i,
+      )?.[1]?.trim();
+      if (faultCode || faultString) {
+        if (attempt === 0 && lastStatus >= 500) continue;
+        return {
+          sunat_status: "rejected",
+          sunat_code: faultCode || "SOAP_FAULT",
+          sunat_description: faultString || "Respuesta inesperada de SUNAT",
+          digest_value: digestValue,
+          xml_signed: xmlSigned,
+          cdr_xml: lastSoapText.slice(0, 4000),
+          sent_at: epoch(),
+          ...extra,
+        };
+      }
+      if (attempt < 2 && (lastStatus >= 500 || lastStatus === 401)) continue;
+      if (lastStatus >= 500) {
+        return {
+          sunat_status: "pending",
+          sunat_code: "SUNAT_UNAVAILABLE",
+          sunat_description: unavailableDesc,
+          digest_value: digestValue,
+          xml_signed: xmlSigned,
+          cdr_xml: null,
+          sent_at: null,
+          ...extra,
+        };
+      }
+      return {
+        sunat_status: "rejected",
+        sunat_code: "SOAP_FAULT",
+        sunat_description: "Respuesta inesperada de SUNAT",
+        digest_value: digestValue,
+        xml_signed: xmlSigned,
+        cdr_xml: lastSoapText.slice(0, 4000),
+        sent_at: epoch(),
+        ...extra,
+      };
+    } catch {
+      if (attempt === 0) continue;
+      return {
+        sunat_status: "pending",
+        sunat_code: "NETWORK_PENDING",
+        sunat_description: networkPendingDesc,
+        digest_value: digestValue,
+        xml_signed: xmlSigned,
+        cdr_xml: null,
+        sent_at: null,
+        ...extra,
+      };
+    }
+  }
 }
 
 // Construcción y firma XMLDSig de Comprobante Electrónico UBL 2.1 (Factura 01 / Boleta 03)
@@ -887,43 +1063,7 @@ export async function buildSignedUblInvoice(doc, lines, issuer, cert) {
 ${linesXml}
 </Invoice>`;
 
-  const digestBuf = await crypto.subtle.digest("SHA-256", enc.encode(unsignedC14N));
-  const digestValue = toBase64(new Uint8Array(digestBuf));
-
-  const signedInfoBody = `<ds:CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"></ds:CanonicalizationMethod>
-<ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"></ds:SignatureMethod>
-<ds:Reference URI="">
-<ds:Transforms>
-<ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"></ds:Transform>
-</ds:Transforms>
-<ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod>
-<ds:DigestValue>${digestValue}</ds:DigestValue>
-</ds:Reference>`;
-
-  const signedInfoC14N = `<ds:SignedInfo ${nsRoot}>\n${signedInfoBody}\n</ds:SignedInfo>`;
-  const sigBuf = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", cert.privateKey, enc.encode(signedInfoC14N));
-  const signatureValue = toBase64(new Uint8Array(sigBuf));
-
-  const signatureXml = `<ds:Signature Id="SignatureSP">
-<ds:SignedInfo>
-${signedInfoBody}
-</ds:SignedInfo>
-<ds:SignatureValue>${signatureValue}</ds:SignatureValue>
-<ds:KeyInfo>
-<ds:X509Data>
-<ds:X509Certificate>${cert.certBase64}</ds:X509Certificate>
-</ds:X509Data>
-</ds:KeyInfo>
-</ds:Signature>`;
-
-  const xmlSigned =
-    `<?xml version="1.0" encoding="UTF-8"?>\n` +
-    unsignedC14N.replace(
-      "<ext:ExtensionContent></ext:ExtensionContent>",
-      `<ext:ExtensionContent>${signatureXml}</ext:ExtensionContent>`,
-    );
-
-  return { xmlSigned, digestValue };
+  return signUblDocument(unsignedC14N, nsRoot, cert);
 }
 
 export async function getTaxConfig(env, companyIdOrUser = DEFAULT_COMPANY_ID) {
@@ -1022,13 +1162,22 @@ export async function saveTaxConfig(env, user, payload) {
     ).bind(settingsKey, JSON.stringify(next)),
   ];
   if (docMode === "sunat") {
+    const taxScoped = (await hasMultiCompany(env.XILIANA_DB)) && (await hasCompanyTaxSeries(env.XILIANA_DB));
     statements.push(
-      env.XILIANA_DB.prepare(
-        "INSERT INTO tax_series(serie, doc_type, current_number) VALUES(?, '03', ?) ON CONFLICT(serie) DO UPDATE SET current_number = MAX(current_number, excluded.current_number)",
-      ).bind(boletaSerie, boletaLast),
-      env.XILIANA_DB.prepare(
-        "INSERT INTO tax_series(serie, doc_type, current_number) VALUES(?, '01', ?) ON CONFLICT(serie) DO UPDATE SET current_number = MAX(current_number, excluded.current_number)",
-      ).bind(facturaSerie, facturaLast),
+      taxScoped
+        ? env.XILIANA_DB.prepare(
+            "INSERT INTO tax_series(company_id, serie, doc_type, current_number) VALUES(?, ?, '03', ?) ON CONFLICT(company_id, serie) DO UPDATE SET current_number = MAX(current_number, excluded.current_number)",
+          ).bind(cid, boletaSerie, boletaLast)
+        : env.XILIANA_DB.prepare(
+            "INSERT INTO tax_series(serie, doc_type, current_number) VALUES(?, '03', ?) ON CONFLICT(serie) DO UPDATE SET current_number = MAX(current_number, excluded.current_number)",
+          ).bind(boletaSerie, boletaLast),
+      taxScoped
+        ? env.XILIANA_DB.prepare(
+            "INSERT INTO tax_series(company_id, serie, doc_type, current_number) VALUES(?, ?, '01', ?) ON CONFLICT(company_id, serie) DO UPDATE SET current_number = MAX(current_number, excluded.current_number)",
+          ).bind(cid, facturaSerie, facturaLast)
+        : env.XILIANA_DB.prepare(
+            "INSERT INTO tax_series(serie, doc_type, current_number) VALUES(?, '01', ?) ON CONFLICT(serie) DO UPDATE SET current_number = MAX(current_number, excluded.current_number)",
+          ).bind(facturaSerie, facturaLast),
     );
   }
   await mutate(
@@ -1087,7 +1236,7 @@ export async function transmitToSunat(env, doc, lines, config) {
       cert = await importDirectSigningCertificate(secrets.certificate_pem, secrets.private_key_pem, issuerRuc);
     } catch (certErr) {
       if (environment === "live" && !pseUrl) {
-        const fallbackCert = await getOrCreateTestCertificate(issuerRuc);
+        const fallbackCert = await getOrCreateTestCertificate(issuerRuc, issuer.legal_name);
         const draft = await buildSignedUblInvoice(doc, lines, issuer, fallbackCert);
         return {
           sunat_status: "pending",
@@ -1100,10 +1249,10 @@ export async function transmitToSunat(env, doc, lines, config) {
           cert_source: "error",
         };
       }
-      cert = await getOrCreateTestCertificate(issuerRuc);
+      cert = await getOrCreateTestCertificate(issuerRuc, issuer.legal_name);
     }
   } else {
-    cert = await getOrCreateTestCertificate(issuerRuc);
+    cert = await getOrCreateTestCertificate(issuerRuc, issuer.legal_name);
   }
 
   const { xmlSigned, digestValue } = await buildSignedUblInvoice(doc, lines, issuer, cert);
@@ -1215,122 +1364,20 @@ export async function transmitToSunat(env, doc, lines, config) {
       ? SUNAT_DEVELOPER_PRESETS.endpoint_live
       : SUNAT_DEVELOPER_PRESETS.endpoint_beta;
 
-  const soapEnvelope = `<?xml version="1.0" encoding="UTF-8"?>
-<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ser="http://service.sunat.gob.pe" xmlns:wsse="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd">
-  <soapenv:Header>
-    <wsse:Security>
-      <wsse:UsernameToken>
-        <wsse:Username>${xmlEscape(solUser)}</wsse:Username>
-        <wsse:Password>${xmlEscape(solPassword)}</wsse:Password>
-      </wsse:UsernameToken>
-    </wsse:Security>
-  </soapenv:Header>
-  <soapenv:Body>
-    <ser:sendBill>
-      <fileName>${fileBase}.zip</fileName>
-      <contentFile>${zipBase64}</contentFile>
-    </ser:sendBill>
-  </soapenv:Body>
-</soapenv:Envelope>`;
-
-  const basicAuth = toBase64(enc.encode(`${solUser}:${solPassword}`));
-  let lastSoapText = "";
-  let lastStatus = 0;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    try {
-      if (attempt > 0) await new Promise((r) => setTimeout(r, 140 * attempt));
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "text/xml; charset=utf-8",
-          SOAPAction: "urn:sendBill",
-          Authorization: `Basic ${basicAuth}`,
-          Connection: "close",
-        },
-        body: soapEnvelope,
-      });
-      lastStatus = res.status;
-      lastSoapText = await res.text();
-      const appRespMatch = lastSoapText.match(
-        /<(?:[a-z0-9_-]+:)?applicationResponse\b[^>]*>([\s\S]*?)<\/(?:[a-z0-9_-]+:)?applicationResponse>/i,
-      );
-      if (appRespMatch) {
-        const cdrZipBytes = fromBase64(appRespMatch[1].replace(/\s+/g, ""));
-        const cdrFile = await extractFirstXmlFromZip(cdrZipBytes);
-        const cdrXml = cdrFile?.content || "";
-        const code =
-          cdrXml.match(/<(?:[a-z0-9_-]+:)?ResponseCode\b[^>]*>([^<]+)<\/(?:[a-z0-9_-]+:)?ResponseCode>/i)?.[1]?.trim() ||
-          "0";
-        const desc =
-          cdrXml.match(/<(?:[a-z0-9_-]+:)?Description\b[^>]*>([^<]+)<\/(?:[a-z0-9_-]+:)?Description>/i)?.[1]?.trim() ||
-          `Comprobante ${doc.number_formatted} aceptado por SUNAT`;
-        return {
-          sunat_status: code === "0" ? "accepted" : "observed",
-          sunat_code: code,
-          sunat_description: desc,
-          digest_value: digestValue,
-          xml_signed: xmlSigned,
-          cdr_xml: cdrXml,
-          sent_at: epoch(),
-          cert_source: cert.source,
-        };
-      }
-      const faultCode = lastSoapText.match(
-        /<(?:[a-z0-9_-]+:)?faultcode\b[^>]*>([^<]+)<\/(?:[a-z0-9_-]+:)?faultcode>/i,
-      )?.[1]?.trim();
-      const faultString = lastSoapText.match(
-        /<(?:[a-z0-9_-]+:)?faultstring\b[^>]*>([\s\S]*?)<\/(?:[a-z0-9_-]+:)?faultstring>/i,
-      )?.[1]?.trim();
-      if (faultCode || faultString) {
-        if (attempt === 0 && lastStatus >= 500) continue;
-        return {
-          sunat_status: "rejected",
-          sunat_code: faultCode || "SOAP_FAULT",
-          sunat_description: faultString || "Respuesta inesperada de SUNAT",
-          digest_value: digestValue,
-          xml_signed: xmlSigned,
-          cdr_xml: lastSoapText.slice(0, 4000),
-          sent_at: epoch(),
-          cert_source: cert.source,
-        };
-      }
-      if (attempt < 2 && (lastStatus >= 500 || lastStatus === 401)) continue;
-      if (lastStatus >= 500) {
-        return {
-          sunat_status: "pending",
-          sunat_code: "SUNAT_UNAVAILABLE",
-          sunat_description: "SUNAT tardó en responder. Usa Reenviar en unos segundos.",
-          digest_value: digestValue,
-          xml_signed: xmlSigned,
-          cdr_xml: null,
-          sent_at: null,
-          cert_source: cert.source,
-        };
-      }
-      return {
-        sunat_status: "rejected",
-        sunat_code: "SOAP_FAULT",
-        sunat_description: "Respuesta inesperada de SUNAT",
-        digest_value: digestValue,
-        xml_signed: xmlSigned,
-        cdr_xml: lastSoapText.slice(0, 4000),
-        sent_at: epoch(),
-        cert_source: cert.source,
-      };
-    } catch {
-      if (attempt === 0) continue;
-      return {
-        sunat_status: "pending",
-        sunat_code: "NETWORK_PENDING",
-        sunat_description: "Comprobante firmado y guardado. Envío directo a SUNAT pendiente de reintento por red.",
-        digest_value: digestValue,
-        xml_signed: xmlSigned,
-        cdr_xml: null,
-        sent_at: null,
-        cert_source: cert.source,
-      };
-    }
-  }
+  return sendSunatZipSoap({
+    endpoint,
+    solUser,
+    solPassword,
+    fileBase,
+    zipBase64,
+    defaultAcceptedDesc: `Comprobante ${doc.number_formatted} aceptado por SUNAT`,
+    unavailableDesc: "SUNAT tardó en responder. Usa Reenviar en unos segundos.",
+    networkPendingDesc: "Comprobante firmado y guardado. Envío directo a SUNAT pendiente de reintento por red.",
+    xmlSigned,
+    digestValue,
+    certSource: cert.source,
+    includeCertSource: true,
+  });
 }
 
 async function runSingleSunatBetaProbe(env, config, docType, payload = {}) {
@@ -1654,43 +1701,7 @@ export async function buildSignedUblCreditNote(noteDoc, lines, issuer, cert) {
 ${linesXml}
 </CreditNote>`;
 
-  const digestBuf = await crypto.subtle.digest("SHA-256", enc.encode(unsignedC14N));
-  const digestValue = toBase64(new Uint8Array(digestBuf));
-
-  const signedInfoBody = `<ds:CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"></ds:CanonicalizationMethod>
-<ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"></ds:SignatureMethod>
-<ds:Reference URI="">
-<ds:Transforms>
-<ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"></ds:Transform>
-</ds:Transforms>
-<ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod>
-<ds:DigestValue>${digestValue}</ds:DigestValue>
-</ds:Reference>`;
-
-  const signedInfoC14N = `<ds:SignedInfo ${nsRoot}>\n${signedInfoBody}\n</ds:SignedInfo>`;
-  const sigBuf = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", cert.privateKey, enc.encode(signedInfoC14N));
-  const signatureValue = toBase64(new Uint8Array(sigBuf));
-
-  const signatureXml = `<ds:Signature Id="SignatureSP">
-<ds:SignedInfo>
-${signedInfoBody}
-</ds:SignedInfo>
-<ds:SignatureValue>${signatureValue}</ds:SignatureValue>
-<ds:KeyInfo>
-<ds:X509Data>
-<ds:X509Certificate>${cert.certBase64}</ds:X509Certificate>
-</ds:X509Data>
-</ds:KeyInfo>
-</ds:Signature>`;
-
-  const xmlSigned =
-    `<?xml version="1.0" encoding="UTF-8"?>\n` +
-    unsignedC14N.replace(
-      "<ext:ExtensionContent></ext:ExtensionContent>",
-      `<ext:ExtensionContent>${signatureXml}</ext:ExtensionContent>`,
-    );
-
-  return { xmlSigned, digestValue };
+  return signUblDocument(unsignedC14N, nsRoot, cert);
 }
 
 export async function transmitCreditNoteToSunat(env, noteDoc, lines, config) {
@@ -1719,7 +1730,7 @@ export async function transmitCreditNoteToSunat(env, noteDoc, lines, config) {
   const cert =
     secrets.certificate_pem && secrets.private_key_pem
       ? await importDirectSigningCertificate(secrets.certificate_pem, secrets.private_key_pem, issuerRuc)
-      : await getOrCreateTestCertificate(issuerRuc);
+      : await getOrCreateTestCertificate(issuerRuc, issuer.legal_name);
 
   const { xmlSigned, digestValue } = await buildSignedUblCreditNote(noteDoc, lines, issuer, cert);
   const fileBase = `${issuerRuc}-07-${noteDoc.serie}-${noteDoc.correlativo}`;
@@ -1753,83 +1764,17 @@ export async function transmitCreditNoteToSunat(env, noteDoc, lines, config) {
 
   const endpoint =
     environment === "live" ? SUNAT_DEVELOPER_PRESETS.endpoint_live : SUNAT_DEVELOPER_PRESETS.endpoint_beta;
-  const soapEnvelope = `<?xml version="1.0" encoding="UTF-8"?>
-<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ser="http://service.sunat.gob.pe" xmlns:wsse="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd">
-  <soapenv:Header>
-    <wsse:Security>
-      <wsse:UsernameToken>
-        <wsse:Username>${xmlEscape(solUser)}</wsse:Username>
-        <wsse:Password>${xmlEscape(solPassword)}</wsse:Password>
-      </wsse:UsernameToken>
-    </wsse:Security>
-  </soapenv:Header>
-  <soapenv:Body>
-    <ser:sendBill>
-      <fileName>${fileBase}.zip</fileName>
-      <contentFile>${zipBase64}</contentFile>
-    </ser:sendBill>
-  </soapenv:Body>
-</soapenv:Envelope>`;
-
-  const basicAuth = toBase64(enc.encode(`${solUser}:${solPassword}`));
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    try {
-      if (attempt > 0) await new Promise((r) => setTimeout(r, 140 * attempt));
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "text/xml; charset=utf-8",
-          SOAPAction: "urn:sendBill",
-          Authorization: `Basic ${basicAuth}`,
-          Connection: "close",
-        },
-        body: soapEnvelope,
-      });
-      const soapText = await res.text();
-      const appRespMatch = soapText.match(
-        /<(?:[a-z0-9_-]+:)?applicationResponse\b[^>]*>([\s\S]*?)<\/(?:[a-z0-9_-]+:)?applicationResponse>/i,
-      );
-      if (appRespMatch) {
-        const cdrZipBytes = fromBase64(appRespMatch[1].replace(/\s+/g, ""));
-        const cdrFile = await extractFirstXmlFromZip(cdrZipBytes);
-        const cdrXml = cdrFile?.content || "";
-        const code =
-          cdrXml.match(/<(?:[a-z0-9_-]+:)?ResponseCode\b[^>]*>([^<]+)<\/(?:[a-z0-9_-]+:)?ResponseCode>/i)?.[1]?.trim() || "0";
-        const desc =
-          cdrXml.match(/<(?:[a-z0-9_-]+:)?Description\b[^>]*>([^<]+)<\/(?:[a-z0-9_-]+:)?Description>/i)?.[1]?.trim() ||
-          `Nota de Crédito ${noteDoc.number_formatted} aceptada por SUNAT`;
-        return {
-          sunat_status: code === "0" ? "accepted" : "observed",
-          sunat_code: code,
-          sunat_description: desc,
-          digest_value: digestValue,
-          xml_signed: xmlSigned,
-          cdr_xml: cdrXml,
-          sent_at: epoch(),
-        };
-      }
-      if (attempt === 0 && (res.status >= 500 || res.status === 401)) continue;
-      const faultString = soapText.match(/<(?:[a-z0-9_-]+:)?faultstring\b[^>]*>([\s\S]*?)<\/(?:[a-z0-9_-]+:)?faultstring>/i)?.[1]?.trim();
-      return {
-        sunat_status: res.status >= 500 ? "pending" : "rejected",
-        sunat_code: res.status >= 500 ? "SUNAT_UNAVAILABLE" : "SOAP_FAULT",
-        sunat_description: faultString || "SUNAT no pudo procesar la Nota de Crédito en este momento.",
-        digest_value: digestValue,
-        xml_signed: xmlSigned,
-        cdr_xml: soapText.slice(0, 4000),
-        sent_at: epoch(),
-      };
-    } catch {
-      if (attempt === 0) continue;
-      return {
-        sunat_status: "pending",
-        sunat_code: "NETWORK_PENDING",
-        sunat_description: "Nota de Crédito firmada pendiente de envío por red.",
-        digest_value: digestValue,
-        xml_signed: xmlSigned,
-        cdr_xml: null,
-        sent_at: null,
-      };
-    }
-  }
+  return sendSunatZipSoap({
+    endpoint,
+    solUser,
+    solPassword,
+    fileBase,
+    zipBase64,
+    defaultAcceptedDesc: `Nota de Crédito ${noteDoc.number_formatted} aceptada por SUNAT`,
+    unavailableDesc: "SUNAT no pudo procesar la Nota de Crédito en este momento.",
+    networkPendingDesc: "Nota de Crédito firmada pendiente de envío por red.",
+    xmlSigned,
+    digestValue,
+    includeCertSource: false,
+  });
 }

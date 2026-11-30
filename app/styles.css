@@ -1786,29 +1786,9 @@ dialog::backdrop {
   border-radius: 5px;
   font-size: 10px;
 }
-.tab-legend {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
 .subtle {
   font-size: 10px;
   color: #96a59f;
-}
-.refresh-label {
-  font-size: 9px;
-  color: #a5b2ac;
-}
-.error-page {
-  padding: 60px 25px;
-  text-align: center;
-  display: grid;
-  gap: 18px;
-  justify-items: center;
-}
-.error-page p {
-  font-size: 12px;
-  color: #8b9d94;
 }
 .progress {
   height: 5px;
@@ -1822,9 +1802,6 @@ dialog::backdrop {
   height: 100%;
   background: #62a585;
   border-radius: 4px;
-}
-.no-margin {
-  margin: 0;
 }
 .sr-only {
   position: absolute;
@@ -2377,10 +2354,6 @@ dialog::backdrop {
 .receipt-line strong {
   white-space: nowrap;
 }
-.provider-logo span {
-  font-size: 12px;
-  margin-left: 10px;
-}
 .field[hidden] {
   display: none;
 }
@@ -2442,9 +2415,6 @@ dialog::backdrop {
   }
   .form-grid {
     grid-template-columns: 1fr;
-  }
-  .field-pair {
-    grid-template-columns: 1fr !important;
   }
   .report-bars {
     overflow-x: auto;
@@ -3094,26 +3064,6 @@ dialog:has(.transfer-modal-body) {
   padding: 14px 16px;
   margin-top: 6px;
 }
-.branch-stock-head {
-  margin-bottom: 12px;
-}
-.branch-stock-head label {
-  font-weight: 600;
-  font-size: 13px;
-  color: var(--ink);
-  display: block;
-  margin-bottom: 2px;
-}
-.branch-stock-head small {
-  font-size: 11px;
-  color: var(--muted);
-  display: block;
-}
-.branch-stock-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
 .branch-stock-card {
   border: 1px solid #e1ebe5;
   border-radius: 6px;
@@ -3129,20 +3079,6 @@ dialog:has(.transfer-modal-body) {
   display: flex;
   justify-content: space-between;
   align-items: center;
-}
-.branch-check-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  user-select: none;
-  font-size: 13px;
-}
-.branch-check-label input[type="checkbox"] {
-  width: 17px;
-  height: 17px;
-  accent-color: var(--primary, #1a7550);
-  cursor: pointer;
 }
 .branch-status-badge {
   font-size: 10px;
@@ -3700,7 +3636,6 @@ body.is-offline .offline-banner {
 .web-studio-row2,
 .web-studio-field,
 .web-studio-detail-copy,
-.web-studio-detail-media,
 .web-studio-saga-box,
 .web-studio-saga-head,
 .web-studio-saga-row,
@@ -3726,9 +3661,6 @@ body.is-offline .offline-banner {
 }
 
 .web-studio-detail-title,
-.web-studio-detail-desc,
-.web-studio-detail-kicker,
-.web-studio-saga-note,
 .web-studio-coll-card h5 {
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -4071,18 +4003,6 @@ body.is-offline .offline-banner {
   font-size: 1.05rem;
   font-weight: 700;
   color: #171717;
-}
-.web-studio-detail-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.web-studio-detail-chip {
-  font-size: 0.72rem;
-  padding: 4px 8px;
-  border: 1px solid #dedede;
-  background: #faf9f6;
-  color: #3a3731;
 }
 .web-studio-rich-desc {
   font-size: 0.85rem;
@@ -5082,7 +5002,6 @@ dialog:has(.prod-guided-flow) {
 .guided-step-card {
   overflow-x: hidden;
 }
-.field-pair.full { grid-column: 1 / -1; }
 @media (max-width: 900px) {
   .step1-row-specs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -5170,16 +5089,6 @@ dialog:has(.prod-guided-flow) {
   background: #ffe4e6 !important;
   border-color: #fb7185 !important;
 }
-.bug-report-top-btn {
-  color: #9f1239;
-  background: #fff5f6;
-  border-color: #fecdd3;
-  white-space: nowrap;
-}
-.bug-report-top-btn:hover {
-  background: #ffe4e6;
-  border-color: #fb7185;
-}
 .footer-bug-btn {
   display: inline-flex;
   align-items: center;
@@ -5216,11 +5125,6 @@ dialog:has(.prod-guided-flow) {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-}
-@media (max-width: 768px) {
-  .bug-report-top-btn span {
-    display: none;
-  }
 }
 .t-modal:has(.prod-guided-bar) .modal-body {
   overflow: visible;
@@ -6766,12 +6670,6 @@ dialog:has(.video-tutorial-dialog) {
 .updates-side-btn:hover {
   background: #daf2ea;
 }
-.updates-top-btn {
-  background: #eaf8f3 !important;
-  border-color: #b8e2d5 !important;
-  color: #0f5c4d !important;
-  font-weight: 700;
-}
 .updates-modal-head-note {
   display: flex;
   flex-wrap: wrap;
@@ -6827,9 +6725,6 @@ dialog:has(.video-tutorial-dialog) {
 @media (max-width: 720px) {
   .updates-modal-list {
     grid-template-columns: 1fr;
-  }
-  .updates-top-btn span {
-    display: none;
   }
 }
 /* Importador Inteligente Multi-Sistema (Excel/CSV/Bsale/Alegra/Shopify) */
@@ -8519,16 +8414,6 @@ dialog:has(.video-tutorial-dialog) {
   display: grid;
   gap: 14px;
 }
-.vp-qr-pair-box {
-  display: grid;
-  grid-template-columns: 176px 1fr;
-  gap: 14px;
-  align-items: center;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: #f4fbf8;
-  border: 1px solid #c7e1d7;
-}
 .vp-qr-svg {
   background: #fff;
   padding: 4px;
@@ -8555,11 +8440,6 @@ dialog:has(.video-tutorial-dialog) {
   margin-top: 6px;
 }
 @media (max-width: 600px) {
-  .vp-qr-pair-box {
-    grid-template-columns: 1fr;
-    justify-items: center;
-    text-align: center;
-  }
   .vp-floating-banner {
     left: 12px;
     right: 12px;
