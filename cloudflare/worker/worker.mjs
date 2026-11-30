@@ -102,6 +102,12 @@ import {
 } from "./retail_ops.mjs";
 import { renderPublicVoucherHtml, renderPublicLayawayHtml } from "./qr_voucher.mjs";
 import {
+  PLAN_CATALOG,
+  ADDON_CATALOG,
+  getCompanySubscription,
+  updateCompanySubscriptionByAdmin,
+} from "./plans.mjs";
+import {
   renderCitasPageHtml,
   handleCreateAppointment,
   getBookedAppointmentSlots,
@@ -968,11 +974,22 @@ export default {
         );
       }
       if (path.startsWith("/api/")) {
-        requireAccess(user, method, path);
+        if (path !== "/api/subscription/admin") {
+          requireAccess(user, method, path);
+        }
         const db = env.XILIANA_DB;
         if (method === "GET") {
           const cid = companyOf(user);
           const mc = await hasMultiCompany(db);
+          if (path === "/api/subscription") {
+            return finalize(
+              response({
+                subscription: await getCompanySubscription(env, cid),
+                catalog: PLAN_CATALOG,
+                addons: ADDON_CATALOG,
+              }),
+            );
+          }
           if (path === "/api/session") {
             const companies = await listUserCompanies(env, user);
             return response({
@@ -1299,6 +1316,16 @@ export default {
             !(await safeEqual(request.headers.get("X-CSRF-Token"), user.csrf))
           )
             fail(403, "La sesión cambió. Vuelve a iniciar sesión.");
+          if (
+            (await hasMultiCompany(db)) &&
+            !user.isSuperAdmin &&
+            !["/api/companies/switch", "/api/subscription/admin"].includes(path)
+          ) {
+            const sub = await getCompanySubscription(env, companyOf(user));
+            if (sub.trial_expired) {
+              fail(402, "Tu prueba gratuita de 3 días finalizó. Activa tu cuenta o agenda en /citas para seguir operando; tu inventario sigue guardado.");
+            }
+          }
           const p = await body(
             request,
             ["/api/products", "/api/products/details", "/api/product-drafts"].includes(path)
@@ -1309,6 +1336,7 @@ export default {
           );
           let result = null;
           if (path === "/api/companies") result = await createCompany(env, user, p);
+          else if (path === "/api/subscription/admin") result = await updateCompanySubscriptionByAdmin(env, user, p);
           else if (path === "/api/companies/update") result = await updateCompany(env, user, p);
           else if (path === "/api/companies/switch") result = await switchActiveCompany(env, user, p);
           else if (path === "/api/onboarding/save") result = await saveOnboardingStep(env, user, p);
@@ -1448,6 +1476,12 @@ export default {
             !(await safeEqual(request.headers.get("X-CSRF-Token"), user.csrf))
           )
             fail(403, "La sesión cambió. Vuelve a iniciar sesión.");
+          if ((await hasMultiCompany(db)) && !user.isSuperAdmin) {
+            const sub = await getCompanySubscription(env, companyOf(user));
+            if (sub.trial_expired) {
+              fail(402, "Tu prueba gratuita de 3 días finalizó. Activa tu cuenta o agenda en /citas para seguir operando.");
+            }
+          }
           if (path.startsWith("/api/products/barcodes/")) {
             const id = path.replace("/api/products/barcodes/", "");
             const deleted = await deleteProductBarcode(env, user, id, null);

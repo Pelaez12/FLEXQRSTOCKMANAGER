@@ -2,6 +2,7 @@ import { epoch, fail, DEFAULT_COMPANY_ID } from "./auth.mjs";
 import { all, first, mutate, companyOf, hasMultiCompany, resolveCompanyLocationId, cashSession, sale } from "./db.mjs";
 import { getTaxConfig, transmitCreditNoteToSunat, validateDni, validateRuc } from "./sunat.mjs";
 import { computeLayawaySigHmac, computeVoucherSigHmac } from "./qr_voucher.mjs";
+import { getCompanySubscription, assertFeatureUnlocked } from "./plans.mjs";
 
 const _retailSchemaChecked = new WeakSet();
 
@@ -284,6 +285,9 @@ export async function createPurchase(env, user, payload) {
   await ensureRetailSchema(db);
   const mc = await hasMultiCompany(db);
   const cid = companyOf(user);
+  if (mc) {
+    assertFeatureUnlocked(await getCompanySubscription(env, cid), "purchases_kardex", "El módulo de Compras a Proveedores y Kárdex 13.1 pertenece al Plan Negocio (S/ 119.90/mes) o superior.");
+  }
   const locationId = mc
     ? await resolveCompanyLocationId(db, cid, payload.location_id)
     : cleanText(payload.location_id, 80) || "location-main";
@@ -536,6 +540,9 @@ export async function paySupplierPurchase(env, user, payload) {
   const db = env.XILIANA_DB;
   await ensureRetailSchema(db);
   const cid = companyOf(user);
+  if (await hasMultiCompany(db)) {
+    assertFeatureUnlocked(await getCompanySubscription(env, cid), "purchases_kardex", "El módulo de Compras a Proveedores pertenece al Plan Negocio (S/ 119.90/mes) o superior.");
+  }
   const id = cleanText(payload.purchase_id, 80);
   const amountAdd = moneyInt(payload.amount_cents);
   if (!id || amountAdd <= 0) fail(400, "Ingresa un monto válido a abonar.");
@@ -870,6 +877,9 @@ export async function createCreditNoteOrReturn(env, user, payload) {
   await ensureRetailSchema(db);
   const mc = await hasMultiCompany(db);
   const cid = companyOf(user);
+  if (mc) {
+    assertFeatureUnlocked(await getCompanySubscription(env, cid), "credit_notes", "Las Notas de Crédito electrónicas y devoluciones pertenecen al Plan Negocio (S/ 119.90/mes) o superior.");
+  }
   const orderId = cleanText(payload.order_id, 80);
   if (!orderId) fail(400, "Selecciona la venta original.");
 
@@ -1143,6 +1153,9 @@ export async function getKardexAndProfitReport(env, user, opts = {}) {
   await ensureRetailSchema(db);
   const mc = await hasMultiCompany(db);
   const cid = companyOf(user);
+  if (mc) {
+    assertFeatureUnlocked(await getCompanySubscription(env, cid), "purchases_kardex", "El Kárdex Valorizado SUNAT 13.1 y Reporte de Utilidad pertenecen al Plan Negocio (S/ 119.90/mes) o superior.");
+  }
   const includeFinancials = ["owner", "support"].includes(user.role);
   const filterSku = cleanText(opts.sku, 80);
   const filterLoc = cleanText(opts.location_id, 80);
@@ -1547,6 +1560,9 @@ export async function createLayaway(env, user, p = {}) {
   await ensureRetailSchema(db);
   const cid = companyOf(user);
   const mc = await hasMultiCompany(db);
+  if (mc) {
+    assertFeatureUnlocked(await getCompanySubscription(env, cid), "layaways", "Los Separados, Preventas y Créditos con QR pertenecen al Plan Negocio (S/ 119.90/mes) o superior.");
+  }
   const kind = p.kind === "credit" ? "credit" : "layaway";
   const locationId = mc
     ? await resolveCompanyLocationId(db, cid, p.location_id)
@@ -1813,6 +1829,9 @@ export async function payLayawayInstallment(env, user, p = {}) {
   const db = env.XILIANA_DB;
   await ensureRetailSchema(db);
   const cid = companyOf(user);
+  if (await hasMultiCompany(db)) {
+    assertFeatureUnlocked(await getCompanySubscription(env, cid), "layaways", "Los Separados, Preventas y Créditos con QR pertenecen al Plan Negocio (S/ 119.90/mes) o superior.");
+  }
   const layawayId = cleanText(p.layaway_id, 80);
   if (!layawayId) fail(400, "Identificador de separado o crédito requerido.");
 

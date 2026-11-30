@@ -136,6 +136,7 @@ test("SEO técnico completo: robots.txt, sitemap.xml con imágenes, sitemap.html
   assert.match(updHtml, /"CollectionPage"/);
   assert.match(updHtml, /"TechArticle"/);
   assert.match(updHtml, /"FAQPage"/);
+  assert.match(updHtml, /v40\.0/);
   assert.match(updHtml, /v39\.0/);
   assert.match(updHtml, /v38\.0/);
 

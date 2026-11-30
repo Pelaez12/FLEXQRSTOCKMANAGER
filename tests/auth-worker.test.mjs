@@ -41,6 +41,7 @@ class D1 {
       "0020-layaways-and-credits.sql",
       "0021-payment-push-verifier.sql",
       "0022-security-citas-and-heartbeat.sql",
+      "0023-plans-trials-and-addons.sql",
     ])
       this.sqlite.exec(
         readFileSync(new URL("cloudflare/" + file, root), "utf8"),
@@ -304,7 +305,7 @@ test("PWA: manifest, service worker, iconos y CSP son servidos correctamente", a
     assert.equal(swResp.headers.get("Service-Worker-Allowed"), "/");
     assert.match(swResp.headers.get("Cache-Control"), /no-cache/);
     const swText = await swResp.text();
-    assert.match(swText, /flexqr-stock-v43/);
+    assert.match(swText, /flexqr-stock-v44/);
 
     // 3. Icons
     const icon192 = await call(f, "/icons/icon-192.png");
@@ -718,7 +719,7 @@ test("Botón 'Primera vez / Probar negocio' (onboarding: true) con Gmail nuevo c
     const body = await r.json();
     assert.equal(body.ok, true);
     assert.equal(body.onboarding, true);
-    assert.equal(body.redirect, "/panel?bienvenida=1");
+    assert.equal(body.redirect, "/panel?bienvenida=1&mostrar_citas=1");
 
     const setCookies = r.headers.getSetCookie ? r.headers.getSetCookie() : [r.headers.get("Set-Cookie")];
     const sessionCookie = setCookies.find((ck) => ck.startsWith(SESSION_COOKIE + "=")).split(";")[0];
@@ -1753,6 +1754,307 @@ test("Hardening de /citas: disponibilidad de horarios, bloqueo doble reserva 409
     assert.equal(updAppt.status, 200);
     assert.equal((await updAppt.json()).status, "attended");
   } finally {
+    f.db.close();
+  }
+});
+
+test("Plan Omnicanal S/ 169.90 en Xiliana Boutique: 2 sedes, catálogo web y bloqueo en 3ra sede o GPS", async () => {
+  const f = fixture();
+  try {
+    const owner = await loginSession(f, "owner");
+
+    // 1. Verificar suscripción inicial de company-xiliana: Omnicanal activo S/ 169.90
+    const subRes = await call(f, "/api/subscription", owner);
+    assert.equal(subRes.status, 200);
+    const { subscription: sub, catalog, addons } = await subRes.json();
+    assert.equal(catalog.omnicanal.monthly_cents, 16990);
+    assert.equal(addons.whatsapp_ai.monthly_cents, 9990);
+    assert.equal(sub.company_id, "company-xiliana");
+    assert.equal(sub.plan_id, "omnicanal");
+    assert.equal(sub.plan_status, "active");
+    assert.equal(sub.monthly_price_cents, 16990);
+    assert.equal(sub.requires_activation, false);
+    assert.equal(sub.features.web_catalog, true);
+    assert.equal(sub.features.yape_detector, true);
+    assert.equal(sub.features.gps_multisede, false);
+    assert.equal(sub.limits.max_locations, 2);
+
+    // 2. Segunda sede permitida (200)
+    const loc2Res = await call(f, "/api/locations", owner, {
+      name: "Shopping Way",
+      code: "SWAY",
+      address: "Av. Principal 200",
+      active: true,
+    });
+    assert.equal(loc2Res.status, 200);
+
+    // 3. Tercera sede bloqueada con 403 en Omnicanal
+    const loc3Res = await call(f, "/api/locations", owner, {
+      name: "Sede Surco",
+      code: "SURCO",
+      address: "Av. Caminos del Inca 500",
+      active: true,
+    });
+    assert.equal(loc3Res.status, 403);
+
+    // 4. Coordenadas GPS bloqueadas con 403 sin plan Multi-Sede Pro (S/ 269.90)
+    const locList = await (await call(f, "/api/locations", owner)).json();
+    const loc2 = locList.find((l) => l.name === "Shopping Way");
+    assert.ok(loc2);
+    const gpsBlocked = await call(f, "/api/locations", owner, {
+      id: loc2.id,
+      version: loc2.version,
+      name: "Shopping Way",
+      code: "SWAY",
+      address: "Av. Principal 200",
+      active: true,
+      lat: -12.1219,
+      lng: -77.0299,
+      gps_radius_meters: 150,
+    });
+    assert.equal(gpsBlocked.status, 403);
+  } finally {
+    f.db.close();
+  }
+});
+
+test("Prueba gratuita 3 días (Emprendedor S/ 69.90): /citas en cada ingreso, candados 403, vencimiento 402 y activación SuperAdmin", async () => {
+  const f = fixture();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = googleFetch;
+  try {
+    const owner = await loginSession(f, "owner");
+
+    // 1. Primer ingreso Google con Gmail nuevo -> crea empresa con prueba de 3 días + redirect mostrar_citas=1
+    const cfg1 = await call(f, "/auth/config");
+    const d1 = await cfg1.json();
+    const chCookie1 = cfg1.headers.get("Set-Cookie").split(";")[0];
+    const token1 = await jwt(
+      claims(d1.nonce, {
+        sub: "google-trial-client-1",
+        email: "nuevocliente@gmail.com",
+        name: "Nuevo Cliente Boutique",
+      }),
+      keypair.privateKey,
+    );
+    const login1Res = await worker.fetch(
+      new Request(origin + "/auth/google/callback", {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          Cookie: chCookie1,
+          "X-CSRF-Token": d1.csrf,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ credential: token1, onboarding: true }),
+      }),
+      f.env,
+      {},
+    );
+    assert.equal(login1Res.status, 200);
+    const login1Data = await login1Res.json();
+    assert.equal(login1Data.ok, true);
+    assert.equal(login1Data.redirect, "/panel?bienvenida=1&mostrar_citas=1");
+
+    // 2. Segundo ingreso del cliente en prueba -> sigue mostrando /citas (?mostrar_citas=1)
+    const cfg2 = await call(f, "/auth/config");
+    const d2 = await cfg2.json();
+    const chCookie2 = cfg2.headers.get("Set-Cookie").split(";")[0];
+    const token2 = await jwt(
+      claims(d2.nonce, {
+        sub: "google-trial-client-1",
+        email: "nuevocliente@gmail.com",
+        name: "Nuevo Cliente Boutique",
+      }),
+      keypair.privateKey,
+    );
+    const login2Res = await worker.fetch(
+      new Request(origin + "/auth/google/callback", {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          Cookie: chCookie2,
+          "X-CSRF-Token": d2.csrf,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ credential: token2, onboarding: false }),
+      }),
+      f.env,
+      {},
+    );
+    assert.equal(login2Res.status, 200);
+    const login2Data = await login2Res.json();
+    assert.equal(login2Data.redirect, "/panel?mostrar_citas=1");
+
+    // Obtener sesión completa (cookie + csrf) del cliente en prueba
+    const sessionCookie = login2Res.headers.get("Set-Cookie").split(";")[0];
+    const sessRes = await call(f, "/api/session", { cookie: sessionCookie });
+    assert.equal(sessRes.status, 200);
+    const sessJson = await sessRes.json();
+    const trialCid = sessJson.company.id;
+    const trialSession = {
+      id: sessJson.user.id,
+      email: "nuevocliente@gmail.com",
+      cookie: sessionCookie,
+      csrf: sessJson.token,
+    };
+
+    // 3. Validar suscripción Emprendedor S/ 69.90 en modo prueba de 3 días
+    const subRes = await call(f, "/api/subscription", trialSession);
+    assert.equal(subRes.status, 200);
+    const { subscription: sub } = await subRes.json();
+    assert.equal(sub.plan_id, "emprendedor");
+    assert.equal(sub.plan_status, "trial");
+    assert.equal(sub.monthly_price_cents, 6990);
+    assert.equal(sub.is_trial, true);
+    assert.equal(sub.requires_activation, true);
+    assert.equal(sub.trial_remaining_days, 3);
+
+    // 4. Operaciones base de Emprendedor funcionan (crear producto, abrir caja, vender)
+    assert.equal(
+      (
+        await call(f, "/api/products", trialSession, {
+          sku: "TRIAL-SKU-01",
+          name: "Polo Pima Prueba",
+          category: "Polos",
+          price_cents: 5900,
+          quantity: 6,
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await call(f, "/api/cash", trialSession, {
+          action: "open",
+          amount_cents: 10000,
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await call(f, "/api/sales", trialSession, {
+          request_id: "TRIAL-SALE-01",
+          items: [{ sku: "TRIAL-SKU-01", quantity: 1 }],
+          method: "cash",
+          received_cents: 6000,
+          doc_type: "NV",
+        })
+      ).status,
+      200,
+    );
+
+    // 5. Candados 403 en módulos no contratados y RBAC de /api/subscription/admin
+    assert.equal((await call(f, "/api/payment-alerts/test", trialSession, {})).status, 403);
+    assert.equal(
+      (
+        await call(f, "/api/layaways", trialSession, {
+          customer_name: "Ana Prueba",
+          customer_phone: "999111222",
+          items: [{ sku: "TRIAL-SKU-01", quantity: 1 }],
+          deposit_cents: 1500,
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await call(f, "/api/purchases", trialSession, {
+          supplier_name: "Proveedor Trial",
+          items: [{ sku: "TRIAL-SKU-01", quantity: 2, unit_cost_cents: 2500 }],
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await call(f, "/api/products/publication", trialSession, {
+          sku: "TRIAL-SKU-01",
+          published: true,
+          ackRisk: true,
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await call(f, "/api/locations", trialSession, {
+          name: "Sucursal 2 Bloqueada",
+          code: "SUC2",
+          address: "Calle Falsa 123",
+          active: true,
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await call(f, "/api/companies", trialSession, {
+          name: "Segunda Empresa Bloqueada",
+          ruc: "20512345678",
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await call(f, "/api/subscription/admin", trialSession, {
+          company_id: trialCid,
+          plan_id: "multisede",
+          plan_status: "active",
+        })
+      ).status,
+      403,
+    );
+
+    // 6. Vencimiento tras 3 días: GET sigue mostrando productos intactos (200), POST se bloquea (402)
+    f.db.sqlite
+      .prepare("UPDATE company_subscriptions SET trial_ends_at=? WHERE company_id=?")
+      .run(epoch() - 60, trialCid);
+
+    const readAfterExpiry = await call(f, "/api/products", trialSession);
+    assert.equal(readAfterExpiry.status, 200);
+    const savedList = await readAfterExpiry.json();
+    assert.ok(savedList.some((p) => p.sku === "TRIAL-SKU-01"));
+
+    const writeAfterExpiry = await call(f, "/api/products", trialSession, {
+      sku: "TRIAL-SKU-02",
+      name: "Producto Bloqueado",
+      category: "Polos",
+      price_cents: 4500,
+      quantity: 1,
+    });
+    assert.equal(writeAfterExpiry.status, 402);
+
+    // 7. SuperAdmin (fabrizziopelaez91@gmail.com) activa Plan Negocio + Add-on WhatsApp IA -> desbloquea
+    const adminUpd = await call(f, "/api/subscription/admin", owner, {
+      company_id: trialCid,
+      plan_id: "negocio",
+      plan_status: "active",
+      addon_whatsapp_ai: true,
+      notes: "Activado tras cita",
+    });
+    assert.equal(adminUpd.status, 200);
+    const adminData = await adminUpd.json();
+    assert.equal(adminData.ok, true);
+    assert.equal(adminData.subscription.total_monthly_cents, 21980); // 11990 + 9990
+
+    assert.equal(
+      (
+        await call(f, "/api/products", trialSession, {
+          sku: "TRIAL-SKU-02",
+          name: "Producto Desbloqueado",
+          category: "Polos",
+          price_cents: 4500,
+          quantity: 1,
+        })
+      ).status,
+      200,
+    );
+    assert.equal((await call(f, "/api/payment-alerts/test", trialSession, {})).status, 200);
+  } finally {
+    globalThis.fetch = originalFetch;
     f.db.close();
   }
 });

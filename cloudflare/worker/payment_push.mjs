@@ -1,6 +1,7 @@
 import { epoch, fail, DEFAULT_COMPANY_ID, random, isSuperAdminUser } from "./auth.mjs";
 import { all, first, mutate, companyOf, hasMultiCompany } from "./db.mjs";
 import { renderQrSvg } from "./qr_voucher.mjs";
+import { getCompanySubscription, assertFeatureUnlocked } from "./plans.mjs";
 
 const _pushSchemaChecked = new WeakSet();
 
@@ -302,6 +303,10 @@ export async function savePaymentPushConfig(env, user, p = {}) {
   const db = env.XILIANA_DB;
   await ensurePaymentPushSchema(db);
   const cid = companyOf(user);
+  if (await hasMultiCompany(db)) {
+    const sub = await getCompanySubscription(env, cid);
+    assertFeatureUnlocked(sub, "yape_detector", "El Detector Anti-Estafas Yape/Plin con Voz pertenece al Plan Negocio (S/ 119.90/mes) o superior.");
+  }
   const old = await ensureCompanyPushConfig(db, cid);
 
   const enabled = p.enabled !== undefined ? (p.enabled ? 1 : 0) : old.enabled;
@@ -648,6 +653,10 @@ export async function sendTestPaymentAlert(env, user, p = {}) {
   const db = env.XILIANA_DB;
   await ensurePaymentPushSchema(db);
   const cid = companyOf(user);
+  if (await hasMultiCompany(db)) {
+    const sub = await getCompanySubscription(env, cid);
+    assertFeatureUnlocked(sub, "yape_detector", "El Detector Anti-Estafas Yape/Plin con Voz pertenece al Plan Negocio (S/ 119.90/mes) o superior.");
+  }
   const appId = ID_TO_BANK.has(String(p.app_id || "").toLowerCase()) ? String(p.app_id).toLowerCase() : "yape";
   const bank = ID_TO_BANK.get(appId);
   const amountCents = Number.isInteger(Number(p.amount_cents)) && Number(p.amount_cents) > 0 ? Number(p.amount_cents) : 12000;

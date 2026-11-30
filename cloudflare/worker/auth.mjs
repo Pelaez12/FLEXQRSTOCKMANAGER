@@ -2,6 +2,7 @@ export const SESSION_COOKIE = "__Host-flexqr_session";
 export const CHALLENGE_COOKIE = "__Host-flexqr_challenge";
 export const DEFAULT_COMPANY_ID = "company-xiliana";
 export const PLATFORM_OWNER_EMAIL = "fabrizziopelaez91@gmail.com";
+import { ensureSubscriptionSchema } from "./plans.mjs";
 export const roleRoutes = {
   owner: [
     "dashboard",
@@ -10,6 +11,7 @@ export const roleRoutes = {
     "inventory",
     "companies",
     "appointments",
+    "whatsapp_ai",
     "onboarding",
     "cash",
     "customers",
@@ -18,7 +20,7 @@ export const roleRoutes = {
     "users",
     "audit",
   ],
-  support: ["dashboard", "pos", "sales", "inventory", "appointments", "cash", "customers", "reports", "settings", "audit"],
+  support: ["dashboard", "pos", "sales", "inventory", "appointments", "whatsapp_ai", "cash", "customers", "reports", "settings", "audit"],
   cashier: ["pos", "sales"],
   inventory: ["inventory"],
 };
@@ -74,6 +76,7 @@ export function sameOrigin(request, env) {
     fail(403, "La solicitud no corresponde a esta sesión.");
 }
 export function can(role, method, path) {
+  if (path === "/api/subscription" && method === "GET") return Boolean(roleNames[role]);
   if (path === "/api/companies" && method === "GET") return Boolean(roleNames[role]);
   if (path === "/api/companies/switch" && method === "POST") return Boolean(roleNames[role]);
   if ((path === "/api/companies" || path === "/api/companies/update") && method === "POST") return role === "owner";
@@ -446,6 +449,7 @@ export async function googleLogin(request, env, body) {
       defaultSupId = "sup-" + crypto.randomUUID().slice(0, 12),
       auditId = crypto.randomUUID();
 
+    await ensureSubscriptionSchema(env.XILIANA_DB);
     await env.XILIANA_DB.batch([
       env.XILIANA_DB.prepare(
         "INSERT INTO mutation_guards SELECT ?,CASE WHEN EXISTS(SELECT 1 FROM auth_challenges WHERE id_hash=? AND expires_at>?) AND NOT EXISTS(SELECT 1 FROM users WHERE email=?) THEN 1 ELSE 0 END",
@@ -453,6 +457,9 @@ export async function googleLogin(request, env, body) {
       env.XILIANA_DB.prepare(
         "INSERT INTO companies(id,slug,name,tagline,industry,contact_email,onboarding_completed,active,created_at,updated_at) VALUES(?,?,?,'Tu negocio, en orden','general',?,0,1,?,?)",
       ).bind(newCompanyId, slug, initialBizName, identity.email, now, now),
+      env.XILIANA_DB.prepare(
+        "INSERT OR IGNORE INTO company_subscriptions(company_id,plan_id,plan_status,billing_cycle,monthly_price_cents,trial_started_at,trial_ends_at,notes,updated_by,updated_at) VALUES(?,'emprendedor','trial','monthly',6990,?,?,'Prueba gratuita de 3 días','signup',?)",
+      ).bind(newCompanyId, now, now + 259200, now),
       env.XILIANA_DB.prepare(
         "INSERT INTO users(id,email,name,role,google_sub,active,default_company_id,created_at,updated_at) VALUES(?,?,?,'owner',?,1,?,?,?)",
       ).bind(newUserId, identity.email, identity.name, identity.sub, newCompanyId, now, now),
@@ -497,7 +504,7 @@ export async function googleLogin(request, env, body) {
 
     return {
       cookie: setCookie(SESSION_COOKIE, token, 43200),
-      data: { ok: true, onboarding: true, redirect: "/panel?bienvenida=1" },
+      data: { ok: true, onboarding: true, redirect: "/panel?bienvenida=1&mostrar_citas=1" },
     };
   }
 
@@ -547,12 +554,30 @@ export async function googleLogin(request, env, body) {
       guard,
     ),
   ]);
+  await ensureSubscriptionSchema(env.XILIANA_DB);
+  let showCitasPrompt = false;
+  if (!isSuperAdminUser(user)) {
+    const userCid = user.default_company_id || DEFAULT_COMPANY_ID;
+    const subRow = await env.XILIANA_DB.prepare(
+      "SELECT plan_status FROM company_subscriptions WHERE company_id=? LIMIT 1",
+    )
+      .bind(userCid)
+      .first()
+      .catch(() => null);
+    if (subRow && subRow.plan_status !== "active") {
+      showCitasPrompt = true;
+    } else if (!subRow && userCid !== DEFAULT_COMPANY_ID) {
+      showCitasPrompt = true;
+    }
+  }
   return {
     cookie: setCookie(SESSION_COOKIE, token, 43200),
     data: {
       ok: true,
       onboarding: wantsOnboarding,
-      redirect: wantsOnboarding ? "/panel?bienvenida=1" : "/panel",
+      redirect: wantsOnboarding
+        ? (showCitasPrompt ? "/panel?bienvenida=1&mostrar_citas=1" : "/panel?bienvenida=1")
+        : (showCitasPrompt ? "/panel?mostrar_citas=1" : "/panel"),
     },
   };
 }

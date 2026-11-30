@@ -1,5 +1,5 @@
 // Service Worker para FLEXQR Stock Manager
-const CACHE_NAME = "flexqr-stock-v43";
+const CACHE_NAME = "flexqr-stock-v44";
 const APP_SHELL = [
   "/panel",
   "/app.js",

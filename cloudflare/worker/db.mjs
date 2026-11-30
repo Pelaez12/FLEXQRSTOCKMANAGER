@@ -3,6 +3,7 @@ import { validateRuc, validateDni, getTaxConfig, saveTaxConfig, transmitToSunat,
 import { computeVoucherSigHmac } from "./qr_voucher.mjs";
 import { ensureRetailSchema, listPurchases, listCreditNotes, listLayaways } from "./retail_ops.mjs";
 import { ensurePaymentPushSchema } from "./payment_push.mjs";
+import { getCompanySubscription, assertFeatureUnlocked, ensureSubscriptionSchema, PLAN_CATALOG, ADDON_CATALOG } from "./plans.mjs";
 
 export const companyOf = (uOrId) => {
   if (!uOrId) return DEFAULT_COMPANY_ID;
@@ -1120,8 +1121,9 @@ export async function publishProduct(env, user, p) {
     mc = await hasMultiCompany(db),
     cid = companyOf(user),
     sku = text(p.sku, 80);
-  if (mc && cid !== DEFAULT_COMPANY_ID && p.published)
-    fail(400, "El catálogo web público está vinculado exclusivamente a Xiliana Boutique.");
+  if (mc && p.published) {
+    assertFeatureUnlocked(await getCompanySubscription(env, cid), "web_catalog", "El Catálogo Web en vivo pertenece al Plan Omnicanal + Catálogo Web (S/ 169.90/mes) o superior.");
+  }
   const old = mc
     ? await first(db, "SELECT p.sku,p.catalog_id,p.name,p.category,p.image,p.version,p.archived_at,p.web_published,p.web_risk_ack,i.price_cents,i.on_hand,i.reserved,CASE WHEN i.on_hand IS NULL THEN NULL ELSE i.on_hand-i.reserved END available FROM products p JOIN items i USING(sku) WHERE p.sku=? AND p.company_id=?", sku, cid)
     : await first(db, "SELECT p.sku,p.catalog_id,p.name,p.category,p.image,p.version,p.archived_at,p.web_published,p.web_risk_ack,i.price_cents,i.on_hand,i.reserved,CASE WHEN i.on_hand IS NULL THEN NULL ELSE i.on_hand-i.reserved END available FROM products p JOIN items i USING(sku) WHERE p.sku=?", sku);
@@ -2161,6 +2163,17 @@ export async function saveLocation(env,user,p) {
   const radiusRaw = Number(p.geofence_radius_m ?? old?.geofence_radius_m ?? 150);
   const geofenceRadius = Number.isFinite(radiusRaw) ? Math.max(30, Math.min(5000, Math.round(radiusRaw))) : 150;
   if(!name) fail(400,"Escribe el nombre de la sede.");
+  if (mc) {
+    const sub = await getCompanySubscription(env, cid);
+    const wantsNewOrActivate = (!old && active) || (old && !old.active && active);
+    if (wantsNewOrActivate && !sub.limits.can_add_location) {
+      fail(403, `Tu ${sub.plan.name} incluye hasta ${sub.limits.max_locations} sede(s) activa(s). Activa Sede Adicional (+ S/ 59.90/mes) o sube al Plan Multi-Sede Pro (S/ 269.90/mes).`);
+    }
+    const sendsGps = (p.lat !== undefined && p.lat !== null && p.lat !== "") || (p.lng !== undefined && p.lng !== null && p.lng !== "");
+    if (sendsGps) {
+      assertFeatureUnlocked(sub, "gps_multisede", "La Geocerca GPS por sucursal pertenece al Plan Multi-Sede Pro + GPS (S/ 269.90/mes).");
+    }
+  }
   if(old?.is_default && !active) fail(409,"La sede principal no se puede desactivar.");
   if(old?.active&&!active&&(await first(db,"SELECT id FROM cash_sessions WHERE location_id=? AND closed_at IS NULL LIMIT 1",id))) fail(409,"Cierra la caja de esta sede antes de desactivarla.");
   if(old && old.active && !active && (await first(db,mc?"SELECT COUNT(*) amount FROM locations WHERE active=1 AND company_id=?":"SELECT COUNT(*) amount FROM locations WHERE active=1",...(mc?[cid]:[]))).amount<=1) fail(409,"Debe quedar al menos una sede activa.");
@@ -2617,6 +2630,12 @@ export async function sale(env, user, p, internalOpts = {}) {
       : docType === "03"
         ? (taxConfig?.boleta_serie || "B001")
         : "NV01";
+  if (mc && docType !== "NV") {
+    const sub = await getCompanySubscription(env, cid);
+    if (sub.limits.max_sunat_cpe_month !== null && sub.limits.used_sunat_cpe_month >= sub.limits.max_sunat_cpe_month) {
+      fail(403, "Alcanzaste los 300 comprobantes SUNAT mensuales del Plan Emprendedor (S/ 69.90/mes). Usa Nota de Venta o sube al Plan Negocio (S/ 119.90/mes).");
+    }
+  }
   const serieRow = await first(db, "SELECT current_number FROM tax_series WHERE serie=?", serie);
   if (!location) fail(400, "Selecciona una sede activa para la venta.");
   const splitList = isMixed
@@ -3427,6 +3446,12 @@ export async function saveUser(env, user, p) {
       cid,
     );
     if (!memberCheck) fail(403, "No puedes modificar un usuario externo a tu empresa.");
+  }
+  if (mc && active && !targetIsPlatformOwner && (!old || !old.active)) {
+    const sub = await getCompanySubscription(env, cid);
+    if (!sub.limits.can_add_user) {
+      fail(403, `Tu ${sub.plan.name} permite hasta ${sub.limits.max_users} usuarios activos. Sube al Plan Negocio (S/ 119.90/mes) para usuarios ilimitados.`);
+    }
   }
   if (old && old.version !== p.version)
     fail(409, "Este usuario cambió. Actualiza antes de guardar.");
@@ -4369,6 +4394,17 @@ export async function createCompany(env, user, p) {
   }
   const db = env.XILIANA_DB;
   if (!(await hasMultiCompany(db))) fail(503, "Módulo multi-empresas pendiente de migración.");
+  await ensureSubscriptionSchema(db);
+  if (!isSuperAdminUser(user)) {
+    const [ownedRow, extraRow] = await Promise.all([
+      first(db, "SELECT COUNT(*) AS n FROM company_memberships cm JOIN companies c ON c.id=cm.company_id WHERE cm.user_id=? AND cm.role='owner' AND cm.active=1 AND c.active=1", user.id),
+      first(db, "SELECT COALESCE(SUM(cs.addon_extra_companies),0) AS extra FROM company_subscriptions cs JOIN company_memberships cm ON cm.company_id=cs.company_id WHERE cm.user_id=? AND cm.role='owner' AND cm.active=1", user.id),
+    ]);
+    const maxAllowed = 1 + Number(extraRow?.extra || 0);
+    if (Number(ownedRow?.n || 0) >= maxAllowed) {
+      fail(403, "Tu suscripción actual incluye 1 empresa / RUC. Para crear otra empresa contrata el complemento Empresa Adicional (+ S/ 79.90/mes).");
+    }
+  }
   const name = text(p.name, 120);
   if (!name) fail(400, "Escribe el nombre comercial de la empresa.");
   const tagline = text(p.tagline, 140) || "Tu negocio, en orden";
@@ -4475,6 +4511,28 @@ export async function createCompany(env, user, p) {
     );
   }
 
+  const initPlanId = isSuperAdminUser(user) && PLAN_CATALOG[p.plan_id] ? p.plan_id : "emprendedor";
+  const initPlanStatus = isSuperAdminUser(user) && ["trial", "active"].includes(p.plan_status) ? p.plan_status : "trial";
+  const initTrialEnd = initPlanStatus === "trial" ? now + 3 * 86400 : null;
+  statements.push(
+    stmt(
+      db,
+      `INSERT OR IGNORE INTO company_subscriptions(
+        company_id, plan_id, plan_status, billing_cycle, monthly_price_cents,
+        trial_started_at, trial_ends_at, notes, updated_by, updated_at
+      ) VALUES(?,?,?,'monthly',?,?,?,?,?,?)`,
+      companyId,
+      initPlanId,
+      initPlanStatus,
+      PLAN_CATALOG[initPlanId].monthly_cents,
+      initPlanStatus === "trial" ? now : null,
+      initTrialEnd,
+      initPlanStatus === "trial" ? "Prueba gratuita de 3 días" : "Activado al crear empresa",
+      user.email,
+      now,
+    ),
+  );
+
   await mutate(
     env,
     user,
@@ -4500,6 +4558,17 @@ export async function updateCompany(env, user, p) {
   }
   const db = env.XILIANA_DB;
   if (!(await hasMultiCompany(db))) fail(503, "Módulo multi-empresas pendiente de migración.");
+  await ensureSubscriptionSchema(db);
+  if (!isSuperAdminUser(user)) {
+    const [ownedRow, extraRow] = await Promise.all([
+      first(db, "SELECT COUNT(*) AS n FROM company_memberships cm JOIN companies c ON c.id=cm.company_id WHERE cm.user_id=? AND cm.role='owner' AND cm.active=1 AND c.active=1", user.id),
+      first(db, "SELECT COALESCE(SUM(cs.addon_extra_companies),0) AS extra FROM company_subscriptions cs JOIN company_memberships cm ON cm.company_id=cs.company_id WHERE cm.user_id=? AND cm.role='owner' AND cm.active=1", user.id),
+    ]);
+    const maxAllowed = 1 + Number(extraRow?.extra || 0);
+    if (Number(ownedRow?.n || 0) >= maxAllowed) {
+      fail(403, "Tu suscripción actual incluye 1 empresa / RUC. Para crear otra empresa contrata el complemento Empresa Adicional (+ S/ 79.90/mes).");
+    }
+  }
   const targetId = text(p.id, 80) || companyOf(user);
   const old = await first(db, "SELECT * FROM companies WHERE id=? AND active=1", targetId);
   if (!old) fail(404, "Empresa no encontrada.");
@@ -4560,6 +4629,17 @@ export async function updateCompany(env, user, p) {
 export async function switchActiveCompany(env, user, p) {
   const db = env.XILIANA_DB;
   if (!(await hasMultiCompany(db))) fail(503, "Módulo multi-empresas pendiente de migración.");
+  await ensureSubscriptionSchema(db);
+  if (!isSuperAdminUser(user)) {
+    const [ownedRow, extraRow] = await Promise.all([
+      first(db, "SELECT COUNT(*) AS n FROM company_memberships cm JOIN companies c ON c.id=cm.company_id WHERE cm.user_id=? AND cm.role='owner' AND cm.active=1 AND c.active=1", user.id),
+      first(db, "SELECT COALESCE(SUM(cs.addon_extra_companies),0) AS extra FROM company_subscriptions cs JOIN company_memberships cm ON cm.company_id=cs.company_id WHERE cm.user_id=? AND cm.role='owner' AND cm.active=1", user.id),
+    ]);
+    const maxAllowed = 1 + Number(extraRow?.extra || 0);
+    if (Number(ownedRow?.n || 0) >= maxAllowed) {
+      fail(403, "Tu suscripción actual incluye 1 empresa / RUC. Para crear otra empresa contrata el complemento Empresa Adicional (+ S/ 79.90/mes).");
+    }
+  }
   const targetId = text(p.company_id, 80);
   if (!targetId) fail(400, "Selecciona una empresa válida.");
   const company = await first(
@@ -5333,15 +5413,18 @@ export async function bootstrap(env, user, opts = {}) {
       }
     : {};
 
-  const [recentPurchases, recentCreditNotes, layawaysData] = await Promise.all([
+  const [recentPurchases, recentCreditNotes, layawaysData, subscription] = await Promise.all([
     !isCashier ? listPurchases(env, cid).catch(() => []) : Promise.resolve([]),
     isOperator || isCashier ? listCreditNotes(env, cid).catch(() => []) : Promise.resolve([]),
     isOperator || isCashier ? listLayaways(env, cid).catch(() => ({ accounts: [], summary: {} })) : Promise.resolve({ accounts: [], summary: {} }),
+    getCompanySubscription(env, cid),
   ]);
 
   return {
     company: activeCompany,
     companies: accessibleCompanies,
+    subscription,
+    planCatalog: { plans: PLAN_CATALOG, addons: ADDON_CATALOG },
     onboarding: onboardingState,
     locations: locs,
     activeLocationId,

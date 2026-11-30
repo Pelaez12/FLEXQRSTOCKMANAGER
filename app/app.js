@@ -119,6 +119,7 @@ const routes = {
   users: ["Usuarios", "users"],
   audit: ["Auditoría", "clock"],
   appointments: ["Citas", "calendar"],
+  whatsapp_ai: ["Bot WhatsApp IA", "whatsapp"],
 };
 const OFFICIAL_CATEGORIES = [
   "Vestidos largos de gala",
@@ -1709,6 +1710,8 @@ const state = {
   selectedVerifiedPayment: null,
   appointments: [],
   appointmentsLoaded: false,
+  subscription: null,
+  planCatalog: null,
   customers: [],
   dashboard: {},
   cash: {},
@@ -1827,6 +1830,220 @@ function routeAllowed(route) {
     ? allowedRoutes[state.user.role]?.includes(route)
     : !["users", "audit", "companies", "onboarding", "appointments"].includes(route);
 }
+function hasPlanFeature(key) {
+  if (!state.remote || !state.subscription?.features) return true;
+  return Boolean(state.subscription.features[key]);
+}
+function canAddLocation() {
+  if (!state.remote || !state.subscription?.limits) return true;
+  return Boolean(state.subscription.limits.can_add_location);
+}
+function buildCitasPrefillUrl(planSlug = "negocio-web", notesText = "") {
+  const qp = new URLSearchParams();
+  if (state.company?.name) qp.set("negocio", state.company.name);
+  if (state.user?.name) qp.set("nombre", state.user.name);
+  if (state.user?.email) qp.set("correo", state.user.email);
+  if (planSlug) qp.set("plan", planSlug);
+  if (notesText) qp.set("notas", notesText);
+  return `/citas?${qp.toString()}`;
+}
+const LOCK_META = {
+  yape_detector: {
+    title: "Detector Anti-Estafas Yape / Plin con Voz",
+    planSlug: "negocio",
+    planLabel: "Plan Negocio Anti-Estafas (S/ 119.90/mes)",
+    desc: "Recibe alertas reales desde la APK del dueño directo al POS con lectura por voz y Auditoría Anti-Robo en Arqueo Z.",
+  },
+  layaways: {
+    title: "Separados, Preventas y Créditos QR",
+    planSlug: "negocio",
+    planLabel: "Plan Negocio Anti-Estafas (S/ 119.90/mes)",
+    desc: "Reserva prendas con adelanto, descuenta stock automáticamente y cobra cuotas con comprobante QR verificable.",
+  },
+  purchases_kardex: {
+    title: "Compras a Proveedores, Costo Promedio y Kárdex 13.1",
+    planSlug: "negocio",
+    planLabel: "Plan Negocio Anti-Estafas (S/ 119.90/mes)",
+    desc: "Registra facturas de proveedores con flete, controla cuentas por pagar y visualiza utilidad neta real.",
+  },
+  credit_notes: {
+    title: "Notas de Crédito SUNAT (07) y Cambios",
+    planSlug: "negocio",
+    planLabel: "Plan Negocio Anti-Estafas (S/ 119.90/mes)",
+    desc: "Emite Notas de Crédito directas a SUNAT y reingresa prendas al stock en un clic.",
+  },
+  web_catalog: {
+    title: "Catálogo Web Conectado en Vivo",
+    planSlug: "omnicanal",
+    planLabel: "Plan Omnicanal + Catálogo Web (S/ 169.90/mes)",
+    desc: "Muestra tus productos, fotos, colores y disponibilidad en tiempo real directo en tu tienda web.",
+  },
+  gps_multisede: {
+    title: "Geocerca GPS Automática Multi-Sede",
+    planSlug: "multisede",
+    planLabel: "Plan Multi-Sede Pro + GPS (S/ 269.90/mes)",
+    desc: "Rutea automáticamente cada pago Yape o Plin a la sucursal exacta donde se encuentra el celular del dueño.",
+  },
+  whatsapp_ai: {
+    title: "Bot Vendedor WhatsApp con IA + Stock Real",
+    planSlug: "omnicanal",
+    planLabel: "Complemento Bot WhatsApp IA (+ S/ 99.90/mes)",
+    desc: "Atiende clientes por WhatsApp 24/7 consultando tallas, precios y stock en vivo desde FLEXQR.",
+  },
+  extra_locations: {
+    title: "Sede Adicional",
+    planSlug: "multisede",
+    planLabel: "Sede Adicional (+ S/ 59.90/mes) o Plan Multi-Sede Pro (S/ 269.90/mes)",
+    desc: "Has alcanzado el límite de sucursales activas de tu plan actual. Agrega más sedes sin perder inventario.",
+  },
+  extra_companies: {
+    title: "Empresa / RUC Adicional",
+    planSlug: "omnicanal",
+    planLabel: "Complemento Empresa / RUC Extra (+ S/ 79.90/mes)",
+    desc: "Opera otra empresa o RUC independiente con tus mismos accesos cambiando en 1 clic.",
+  },
+};
+function lockedFeatureModal(lockKey) {
+  const info = LOCK_META[lockKey] || LOCK_META.yape_detector;
+  const citasHref = buildCitasPrefillUrl(info.planSlug, `Deseo desbloquear: ${info.title}`);
+  const waMsg = encodeURIComponent(`Hola Fabrizzio, quiero activar "${info.title}" (${info.planLabel}) para mi negocio "${state.company?.name || "Mi negocio"}".`);
+  modal(
+    `Módulo con candado · ${info.title}`,
+    `<div class="notice">
+      <strong>${icon("lock", 15)} Función incluida en: ${esc(info.planLabel)}</strong>
+      <p style="margin:6px 0 0;">${esc(info.desc)}</p>
+    </div>
+    <p class="subtle">Tu prueba o plan actual mantiene esta sección visible para que sepas qué puedes desbloquear cuando tu negocio crezca.</p>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
+      <a class="button primary" href="${esc(citasHref)}" target="_blank" rel="noopener">${icon("calendar", 14)} Agendar activación en /citas</a>
+      <a class="button" href="https://wa.me/51992272521?text=${waMsg}" target="_blank" rel="noopener noreferrer">${icon("whatsapp", 14)} Activar por WhatsApp</a>
+      <button type="button" class="button" id="btn-view-all-plans">Ver tabla de planes y add-ons</button>
+      ${state.user?.is_super_admin ? `<button type="button" class="button" id="btn-admin-unlock">Desbloquear ahora (Soporte FLEXQR)</button>` : ""}
+    </div>`,
+    null,
+  );
+  $("#btn-view-all-plans")?.addEventListener("click", () => {
+    closeModal(true);
+    subscriptionPlansModal();
+  });
+  $("#btn-admin-unlock")?.addEventListener("click", () => {
+    closeModal(true);
+    subscriptionPlansModal();
+  });
+}
+function subscriptionPlansModal(opts = {}) {
+  const sub = state.subscription || {};
+  const plans = Object.values(state.planCatalog?.plans || {
+    emprendedor: { id: "emprendedor", name: "Emprendedor QR", monthly_cents: 6990, setup_cents: 19000, tagline: "1 sede, 2 usuarios, POS, QR y hasta 300 CPE SUNAT/mes." },
+    negocio: { id: "negocio", name: "Negocio Anti-Estafas", monthly_cents: 11990, setup_cents: 35000, tagline: "APK Yape/Plin con Voz, Separados QR, Compras, Kárdex 13.1 y CPE ilimitados." },
+    omnicanal: { id: "omnicanal", name: "Omnicanal + Catálogo Web", monthly_cents: 16990, setup_cents: 65000, tagline: "Hasta 2 sedes + Catálogo Web sincronizado al stock real." },
+    multisede: { id: "multisede", name: "Multi-Sede Pro + GPS", monthly_cents: 26990, setup_cents: 140000, tagline: "3 sedes + Geocerca GPS por sucursal." },
+  });
+  const addons = Object.values(state.planCatalog?.addons || {
+    whatsapp_ai: { id: "whatsapp_ai", name: "Bot Vendedor WhatsApp con IA", monthly_cents: 9990, setup_cents: 45000, description: "Stock y reservas por WhatsApp 24/7." },
+    extra_locations: { id: "extra_locations", name: "Sede Adicional", monthly_cents: 5990, setup_cents: 15000, description: "+1 sucursal activa." },
+    extra_companies: { id: "extra_companies", name: "Empresa / RUC Adicional", monthly_cents: 7990, setup_cents: 20000, description: "+1 empresa / RUC independiente." },
+  });
+  const isTrial = Boolean(sub.is_trial);
+  const isExpired = Boolean(sub.trial_expired);
+  const daysLeft = Number(sub.trial_remaining_days ?? 3);
+  const headerBanner = isExpired
+    ? `<div class="notice trial-expired"><strong>Tu prueba gratuita de 3 días finalizó.</strong> Tus productos siguen guardados. Elige tu mensualidad o agenda tu cita en /citas para activar tu cuenta.</div>`
+    : isTrial || opts.fromLogin
+      ? `<div class="notice trial-banner"><strong>Prueba gratuita activa (Plan base Emprendedor) · Te quedan ${daysLeft} ${daysLeft === 1 ? "día" : "días"}.</strong> Carga tu inventario y prueba el POS; agenda en /citas cuando quieras activar tu cuenta o desbloquear funciones con candado.</div>`
+      : `<div class="notice"><strong>Plan actual: ${esc(sub.plan_name || "Omnicanal + Catálogo Web")}</strong> (${cash(sub.total_monthly_cents || 16990)}/mes).</div>`;
+
+  const citasHref = buildCitasPrefillUrl(sub.plan_id || "negocio", "Activar cuenta FLEXQR");
+  const waHref = `https://wa.me/51992272521?text=${encodeURIComponent(`Hola Fabrizzio, quiero activar mi cuenta de "${state.company?.name || "Mi negocio"}" (correo: ${state.user?.email || ""}).`)}`;
+
+  const superAdminForm = state.user?.is_super_admin
+    ? `<div class="card" style="margin-top:14px;padding:12px;border:1.5px solid #0a6d62;">
+        <strong>Control Maestro de Suscripción (Soporte FLEXQR Irrevocable)</strong>
+        <div class="form-grid" style="margin-top:8px;">
+          <label class="field"><span>Plan activo</span>
+            <select id="adm-plan-id">
+              ${plans.map((pl) => `<option value="${esc(pl.id)}" ${sub.plan_id === pl.id ? "selected" : ""}>${esc(pl.name)} (S/ ${(pl.monthly_cents / 100).toFixed(2)})</option>`).join("")}
+            </select>
+          </label>
+          <label class="field"><span>Estado</span>
+            <select id="adm-plan-status">
+              <option value="active" ${sub.plan_status === "active" ? "selected" : ""}>Activo (pagado)</option>
+              <option value="trial" ${sub.plan_status === "trial" ? "selected" : ""}>Prueba 3 días (trial)</option>
+              <option value="expired" ${sub.plan_status === "expired" ? "selected" : ""}>Vencido (bloqueado)</option>
+              <option value="suspended" ${sub.plan_status === "suspended" ? "selected" : ""}>Suspendido</option>
+            </select>
+          </label>
+          <label class="check-field field"><input type="checkbox" id="adm-addon-wa" ${sub.addons?.whatsapp_ai ? "checked" : ""}> Add-on Bot WhatsApp IA (+S/ 99.90)</label>
+          <label class="field"><span>Sedes extra (+S/ 59.90 c/u)</span><input type="number" id="adm-addon-locs" min="0" max="20" value="${Number(sub.addons?.extra_locations || 0)}"></label>
+          <label class="field"><span>Empresas extra (+S/ 79.90 c/u)</span><input type="number" id="adm-addon-cos" min="0" max="20" value="${Number(sub.addons?.extra_companies || 0)}"></label>
+          <label class="field"><span>Extender días de prueba (si es trial)</span><input type="number" id="adm-extend-days" min="0" max="60" value="0"></label>
+        </div>
+        <button type="button" class="button small primary" id="btn-adm-save-sub" style="margin-top:10px;">Aplicar plan / desbloquear candados ahora</button>
+      </div>`
+    : "";
+
+  modal(
+    opts.fromLogin ? "Activa tu cuenta · Prueba gratis de 3 días" : "Planes, Mensualidades y Add-ons FLEXQR",
+    `${headerBanner}
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
+      <a class="button primary" href="${esc(citasHref)}" target="_blank" rel="noopener">${icon("calendar", 14)} Agendar Cita / Activar Cuenta en /citas</a>
+      <a class="button" href="${esc(waHref)}" target="_blank" rel="noopener noreferrer">${icon("whatsapp", 14)} Hablar por WhatsApp</a>
+    </div>
+    <div class="sub-plans-grid">
+      ${plans
+        .map(
+          (pl) => `<div class="sub-plan-card ${sub.plan_id === pl.id ? "is-current" : ""}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <strong>${esc(pl.name)}</strong>
+              ${sub.plan_id === pl.id ? `<span class="badge stock-green">${sub.is_trial ? "Base prueba" : "Actual"}</span>` : ""}
+            </div>
+            <div style="font-size:18px;font-weight:800;color:#0a6d62;">S/ ${(pl.monthly_cents / 100).toFixed(2)} <small style="font-size:11px;font-weight:600;color:#526763;">/ mes</small></div>
+            <small class="subtle">Implementación única: S/ ${(pl.setup_cents / 100).toFixed(0)}</small>
+            <p class="subtle" style="margin:2px 0 0;font-size:12px;">${esc(pl.tagline)}</p>
+          </div>`,
+        )
+        .join("")}
+    </div>
+    <div style="margin-top:12px;">
+      <strong style="font-size:13px;">Complementos (Add-ons) que quitan candados individuales:</strong>
+      <div style="display:grid;gap:6px;margin-top:6px;">
+        ${addons
+          .map(
+            (ad) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid #e2e8f0;border-radius:9px;font-size:12.5px;">
+              <span><strong>${esc(ad.name)}</strong> — <span class="subtle">${esc(ad.description)}</span></span>
+              <span class="badge blue">+ S/ ${(ad.monthly_cents / 100).toFixed(2)}/mes</span>
+            </div>`,
+          )
+          .join("")}
+      </div>
+    </div>
+    ${superAdminForm}`,
+    null,
+  );
+  $("#btn-adm-save-sub")?.addEventListener("click", async () => {
+    const btn = $("#btn-adm-save-sub");
+    btn.disabled = true;
+    try {
+      const res = await api("subscription/admin", {
+        company_id: state.company?.id,
+        plan_id: $("#adm-plan-id").value,
+        plan_status: $("#adm-plan-status").value,
+        addon_whatsapp_ai: $("#adm-addon-wa").checked,
+        addon_extra_locations: Number($("#adm-addon-locs").value || 0),
+        addon_extra_companies: Number($("#adm-addon-cos").value || 0),
+        extend_trial_days: Number($("#adm-extend-days").value || 0),
+      });
+      toast(res.message || "Plan actualizado");
+      closeModal(true);
+      await load();
+      shell();
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      if (btn.isConnected) btn.disabled = false;
+    }
+  });
+}
 function companyInitials(raw) {
   const words = String(raw || "FX")
     .trim()
@@ -1868,6 +2085,8 @@ async function load() {
         Object.assign(state, {
           company: boot.company || state.company,
           companies: Array.isArray(boot.companies) && boot.companies.length ? boot.companies : state.companies,
+          subscription: boot.subscription || state.subscription,
+          planCatalog: boot.planCatalog || state.planCatalog,
           onboarding: boot.onboarding || state.onboarding,
           products: branchProducts,
           sales: boot.sales || [],
@@ -2004,6 +2223,9 @@ function publicationMissing(p) {
   ].filter(Boolean);
 }
 function publicationCell(p) {
+  if (!hasPlanFeature("web_catalog")) {
+    return `<td class="web-publication" data-label="Web"><span class="badge gray">Solo en tienda</span><button type="button" class="button small is-locked-btn" data-locked-feature="web_catalog">${icon("lock", 12)} Catálogo Web</button></td>`;
+  }
   const missing = publicationMissing(p),
     inWebCat = WEB_CATEGORY_SET.has(canonicalCategory(p.category)),
     published = inWebCat && p.web_published && (!missing.length || p.web_risk_ack),
@@ -2087,6 +2309,14 @@ function shell() {
           ${state.companies?.length > 1 ? `<span class="tenant-count-pill">${state.companies.length}</span>` : ""}
           ${icon("chevron", 14)}
         </button>
+        ${
+          state.remote && state.subscription
+            ? `<button type="button" class="sidebar-plan-pill ${state.subscription.requires_activation ? "is-trial" : ""}" data-action="open-subscription">
+                <span>${state.subscription.is_trial ? `Prueba ${state.subscription.trial_remaining_days}d · Activa tu cuenta` : `${esc(state.subscription.plan_name)} · S/ ${(Number(state.subscription.total_monthly_cents || 16990) / 100).toFixed(2)}/m`}</span>
+                ${icon("arrow", 12)}
+              </button>`
+            : ""
+        }
         <p class="nav-label">OPERACIÓN</p>
         <nav class="nav-group" aria-label="Principal">${Object.entries(routes)
           .slice(0, 6)
@@ -2098,7 +2328,12 @@ function shell() {
         <nav class="nav-group">${Object.entries(routes)
           .slice(6)
           .filter(([id]) => routeAllowed(id))
-          .map(([id, [name, ic]]) => `<button class="nav-item ${state.route === id ? "active" : ""}" data-nav="${id}">${icon(ic)}${name}${id === "companies" && state.companies?.length ? `<span class="nav-badge">${state.companies.length}</span>` : ""}</button>`)
+          .map(([id, [name, ic]]) => {
+            const lockedTag = id === "whatsapp_ai" && !hasPlanFeature("whatsapp_ai")
+              ? `<span class="nav-lock-pill">${icon("lock", 11)} +S/ 99.90</span>`
+              : "";
+            return `<button class="nav-item ${state.route === id ? "active" : ""}" data-nav="${id}">${icon(ic)}${name}${id === "companies" && state.companies?.length ? `<span class="nav-badge">${state.companies.length}</span>` : ""}${lockedTag}</button>`;
+          })
           .join("")}
         </nav>
         <div class="sidebar-bottom">
@@ -2127,7 +2362,7 @@ function shell() {
             <p>Tu inventario y tus ventas,<br>en un mismo lugar.</p>
             <button data-action="guide">Conoce tu espacio ${icon("arrow", 14)}</button>
             <button type="button" class="updates-side-btn" data-action="updates">
-              ${icon("spark", 14)} Actualizaciones y cómo funciona (v39)
+              ${icon("spark", 14)} Actualizaciones y cómo funciona (v40)
             </button>
             <button type="button" class="biz-talk-side-btn" data-action="business-talk">
               ${icon("phone", 14)} Hablemos de Negocios
@@ -2151,7 +2386,8 @@ function shell() {
             ${icon("search", 16)}<input name="query" placeholder="Buscar producto o código…" aria-label="Buscar en inventario"><span class="kbd">↵</span>
           </form>
           ${state.remote ? `<label class="location-switch"><span>Sede</span><select id="location-switch" aria-label="Sede activa">${state.locations.filter(l=>l.active).map(l=>`<option value="${esc(l.id)}" ${l.id===state.activeLocationId?"selected":""}>${esc(l.name)}</option>`).join("")}</select></label>` : `<select class="mode-switch ${state.mode === "demo" ? "demo" : ""}" id="mode" aria-label="Base de trabajo"><option value="real" ${state.mode === "real" ? "selected" : ""}>Catálogo real</option><option value="demo" ${state.mode === "demo" ? "selected" : ""}>Demostración</option></select>`}
-          ${["owner", "support", "cashier"].includes(state.user?.role) ? `<button type="button" class="button small vp-top-btn ${state.paymentAlertsEnabled ? "is-on" : ""}" data-action="toggle-payment-alerts" title="Activar notificaciones de Yape, Plin, BBVA e Interbank en esta PC o celular">${icon("bell", 14)}<span>${state.paymentAlertsEnabled ? "Yape Verídico: ON" : "Alertas Yape"}</span></button>` : ""}
+          ${state.remote && state.subscription?.requires_activation ? `<button type="button" class="button small primary trial-activate-top-btn" data-action="open-subscription">${icon("spark", 14)}<span>Activa tu cuenta</span></button>` : ""}
+          ${["owner", "support", "cashier"].includes(state.user?.role) ? (hasPlanFeature("yape_detector") ? `<button type="button" class="button small vp-top-btn ${state.paymentAlertsEnabled ? "is-on" : ""}" data-action="toggle-payment-alerts" title="Activar notificaciones de Yape, Plin, BBVA e Interbank en esta PC o celular">${icon("bell", 14)}<span>${state.paymentAlertsEnabled ? "Yape Verídico: ON" : "Alertas Yape"}</span></button>` : `<button type="button" class="button small is-locked-btn" data-locked-feature="yape_detector">${icon("lock", 13)}<span>Alertas Yape</span></button>`) : ""}
           ${["owner", "support", "cashier", "inventory"].includes(state.user?.role) ? (() => {
             const vpUnread = (state.paymentAlerts || []).filter((p) => p.status === "unclaimed").length;
             return `<button class="icon-button vp-bell-btn ${vpUnread > 0 ? "has-vp" : ""}" data-action="alerts" aria-label="Notificaciones internas de FLEXQR y Yape verificado" title="Notificaciones internas de FLEXQR (Yape verificado y pendientes)">${icon("bell")}<span class="vp-bell-count" id="vp-bell-count" ${vpUnread > 0 ? "" : "hidden"}>${vpUnread}</span><span class="notification-dot" ${vpUnread > 0 ? "hidden" : ""}></span></button>`;
@@ -2174,16 +2410,22 @@ function syncMenu() {
   $(".menu-toggle")?.setAttribute("aria-expanded", String(open));
 }
 function notice() {
-  if (state.route === "onboarding") return "";
+  const trialHtml =
+    state.remote && state.subscription?.requires_activation
+      ? state.subscription.trial_expired
+        ? `<div class="notice trial-expired"><span>${icon("lock", 15)} <strong>Tu prueba gratuita de 3 días finalizó.</strong> Tus ${state.products.length} productos siguen guardados. Activa tu cuenta para continuar vendiendo.</span><div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" data-action="open-subscription">Activa tu cuenta →</button><a class="button small" href="${esc(buildCitasPrefillUrl("negocio", "Activar cuenta tras prueba"))}" target="_blank" rel="noopener">Agendar cita (/citas)</a></div></div>`
+        : `<div class="notice trial-banner"><span>${icon("spark", 15)} <strong>Activa tu cuenta · Prueba gratuita (${state.subscription.trial_remaining_days} ${state.subscription.trial_remaining_days === 1 ? "día restante" : "días restantes"}).</strong> Carga tu stock y prueba el POS; las funciones avanzadas muestran candado hasta elegir plan.</span><div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" data-action="open-subscription">Activa tu cuenta →</button><a class="button small" href="${esc(buildCitasPrefillUrl("negocio", "Activar cuenta en prueba"))}" target="_blank" rel="noopener">Agendar en /citas</a></div></div>`
+      : "";
+  if (state.route === "onboarding") return trialHtml;
   if (state.remote && state.user?.role === "owner" && state.onboarding && state.onboarding.completed === false) {
-    return `<div class="notice"><span>${icon("spark", 15)} <strong>¡Bienvenido! Terminemos de preparar «${esc(state.company?.name || "tu negocio")}» paso a paso.</strong> Configura sedes, stock mínimo, inventario, contactos y app móvil fácilmente.</span><button data-nav="onboarding">Continuar paso a paso →</button></div>`;
+    return trialHtml + `<div class="notice"><span>${icon("spark", 15)} <strong>¡Bienvenido! Terminemos de preparar «${esc(state.company?.name || "tu negocio")}» paso a paso.</strong> Configura sedes, stock mínimo, inventario, contactos y app móvil fácilmente.</span><button data-nav="onboarding">Continuar paso a paso →</button></div>`;
   }
   const unknownCount = Number(state.dashboard.unknown_stock || 0);
-  return state.mode === "demo"
+  return trialHtml + (state.mode === "demo"
     ? `<div class="notice demo"><span>${icon("spark", 15)} <strong>Espacio de demostración.</strong> Estas ventas y cantidades son ejemplos; tu catálogo real permanece separado.</span><button data-action="real">Ir al catálogo real →</button></div>`
     : unknownCount
       ? `<div class="notice"><span>${icon("box", 16)} <strong>Tu catálogo está listo.</strong> Confirma el conteo de ${unknownCount} ${unknownCount === 1 ? "producto" : "productos"} para empezar a vender.</span><button data-nav="inventory">Completar inventario →</button></div>`
-      : "";
+      : "");
 }
 function renderContent(skipPill = false) {
   const views = {
@@ -2202,6 +2444,7 @@ function renderContent(skipPill = false) {
     users: usersView,
     audit: auditView,
     appointments: appointmentsView,
+    whatsapp_ai: whatsappAiView,
   };
   const viewFn = views[state.route] || dashboardView;
   $("#content").innerHTML =
@@ -2435,7 +2678,7 @@ function buildPosCartData() {
   return { cart, total, cartCount };
 }
 function posCartInnerHtml(cart, total, cartCount) {
-  return `<div class="card-head"><div><h2>Venta actual</h2><p>${cartCount} productos seleccionados</p></div><div style="display:flex; align-items:center; gap:8px;">${icon("cart")}<button type="button" class="icon-button cart-mobile-close" data-action="toggle-mobile-cart" aria-label="Cerrar carrito">${icon("close", 18)}</button></div></div>${cart.length ? `<div class="cart-items">${cart.map((p) => `<div class="cart-item">${photo(p)}<div class="detail"><strong>${esc(p.name)}</strong><small>${cash(p.price_cents)}</small><div class="quantity"><button data-qty="${esc(p.sku)}" data-delta="-1" aria-label="Quitar una unidad">−</button><span>${p.quantity}</span><button data-qty="${esc(p.sku)}" data-delta="1" aria-label="Agregar una unidad">+</button></div></div><strong>${cash(p.price_cents * p.quantity)}</strong></div>`).join("")}</div><div class="cart-total"><span>Total a pagar</span><strong>${cash(total)}</strong></div><div class="cart-note">El precio incluye el importe del catálogo.<br>También puedes separar prendas con adelanto o fiar al crédito.</div><div class="modal-actions pos-cart-actions-stack">${btn("Cobrar " + cash(total), "checkout", "primary")}<button type="button" class="button secondary" data-action="layaway-from-cart">${icon("clock", 15)} Separar / Crédito</button></div>` : `<div class="cart-empty">${icon("cart", 34)}<h3>Comienza una nueva venta</h3><p>Agrega productos del catálogo.<br>Solo puedes vender stock contado.</p></div>`}`;
+  return `<div class="card-head"><div><h2>Venta actual</h2><p>${cartCount} productos seleccionados</p></div><div style="display:flex; align-items:center; gap:8px;">${icon("cart")}<button type="button" class="icon-button cart-mobile-close" data-action="toggle-mobile-cart" aria-label="Cerrar carrito">${icon("close", 18)}</button></div></div>${cart.length ? `<div class="cart-items">${cart.map((p) => `<div class="cart-item">${photo(p)}<div class="detail"><strong>${esc(p.name)}</strong><small>${cash(p.price_cents)}</small><div class="quantity"><button data-qty="${esc(p.sku)}" data-delta="-1" aria-label="Quitar una unidad">−</button><span>${p.quantity}</span><button data-qty="${esc(p.sku)}" data-delta="1" aria-label="Agregar una unidad">+</button></div></div><strong>${cash(p.price_cents * p.quantity)}</strong></div>`).join("")}</div><div class="cart-total"><span>Total a pagar</span><strong>${cash(total)}</strong></div><div class="cart-note">El precio incluye el importe del catálogo.<br>También puedes separar prendas con adelanto o fiar al crédito.</div><div class="modal-actions pos-cart-actions-stack">${btn("Cobrar " + cash(total), "checkout", "primary")}${hasPlanFeature("layaways") ? `<button type="button" class="button secondary" data-action="layaway-from-cart">${icon("clock", 15)} Separar / Crédito</button>` : `<button type="button" class="button is-locked-btn" data-locked-feature="layaways">${icon("lock", 14)} Separar / Crédito (S/ 119.90)</button>`}</div>` : `<div class="cart-empty">${icon("cart", 34)}<h3>Comienza una nueva venta</h3><p>Agrega productos del catálogo.<br>Solo puedes vender stock contado.</p></div>`}`;
 }
 function posFloatingCartHtml(cart, total, cartCount) {
   return cart.length ? `
@@ -2620,11 +2863,11 @@ function inventoryView() {
         : "Cada producto, su código, etiquetas QR, compras y Kárdex en tiempo real.",
       (canTransfer
         ? btn("Importar Excel / CSV", "smart-import-products", "", "file") +
-          btn("Recibir compra", "purchase-new", "", "bag") +
+          (hasPlanFeature("purchases_kardex") ? btn("Recibir compra", "purchase-new", "", "bag") : `<button type="button" class="button is-locked-btn" data-locked-feature="purchases_kardex">${icon("lock", 14)} Recibir compra</button>`) +
           btn("Etiquetas QR", "qr-labels-modal", "", "qr") +
           btn("Modo Ráfaga", "burst-count-modal", "", "camera") +
           btn("Merma / Baja", "adjustment-modal", "", "alert") +
-          btn("Kárdex 13.1", "kardex-modal", "", "clipboard")
+          (hasPlanFeature("purchases_kardex") ? btn("Kárdex 13.1", "kardex-modal", "", "clipboard") : `<button type="button" class="button is-locked-btn" data-locked-feature="purchases_kardex">${icon("lock", 14)} Kárdex 13.1</button>`)
         : "") +
         btn("Revisar duplicados", "duplicates-audit", "", "search") +
         btn("Exportar", "export", "", "down") +
@@ -2830,6 +3073,17 @@ function layawayAddDaysIso(days) {
 }
 
 function layawaysPanelHtml(searchQuery = "") {
+  if (!hasPlanFeature("layaways")) {
+    return `<section class="card layaway-section-card" id="layaways-board">
+      <div class="layaway-section-head">
+        <div>
+          <h2>${icon("lock", 17)} Separados, Preventas y Cuentas por Cobrar</h2>
+          <p>Reserva prendas con adelanto, genera QR verificable para abonos y cobra cuotas directo con SUNAT. Disponible desde el Plan Negocio (S/ 119.90/mes).</p>
+        </div>
+        <button type="button" class="button is-locked-btn" data-locked-feature="layaways">${icon("lock", 14)} Desbloquear módulo</button>
+      </div>
+    </section>`;
+  }
   const accounts = state.layaways || [];
   const filter = state.layawayFilter || "active";
   const activeOnly = accounts.filter((a) => a.status === "active");
@@ -3645,6 +3899,20 @@ function detectEmployeeGpsLocation() {
 
 function paymentAlertsLiveBarHtml() {
   if (!["owner", "support", "cashier"].includes(state.user?.role)) return "";
+  if (!hasPlanFeature("yape_detector")) {
+    return `<section class="vp-live-bar" id="vp-live-bar" aria-label="Detector Anti-Estafas Yape bloqueado">
+      <div class="vp-live-bar-top">
+        <div class="vp-live-title">
+          ${bankBrandAvatarHtml("yape", 22)}
+          <strong>${icon("lock", 15)} Monitor Anti-Estafas · Yape / Plin / BBVA / Interbank</strong>
+          <span class="badge orange">Plan Negocio · S/ 119.90/mes</span>
+        </div>
+        <div class="vp-live-controls">
+          <button type="button" class="button primary small" data-locked-feature="yape_detector">${icon("lock", 13)} Desbloquear Detector APK y Voz</button>
+        </div>
+      </div>
+    </section>`;
+  }
   const list = (state.paymentAlerts || []).slice(0, 6);
   const meta = state.paymentAlertsMeta || {};
   const isOwner = !state.remote || state.user?.role === "owner";
@@ -3774,7 +4042,7 @@ async function paymentVerifierConfigModal() {
         <div class="vp-apk-install-actions">
           <a class="button small vp-android-btn" href="/descargar-apk">${ANDROID_ROBOT_SVG}<span>1. Descargar APK (Android)</span></a>
           <a class="button small primary" href="/conectar-apk" target="_blank" rel="noopener">${icon("globe", 13)}<span>2. Conectar con mi Gmail</span></a>
-          <button type="button" class="button small" id="btn-vp-open-geo">${icon("building", 13)} Mapa GPS de sedes</button>
+          <button type="button" class="button small ${hasPlanFeature("gps_multisede") ? "" : "is-locked-btn"}" id="btn-vp-open-geo">${hasPlanFeature("gps_multisede") ? icon("building", 13) : icon("lock", 13)} Mapa GPS de sedes</button>
           <button type="button" class="button small" id="btn-vp-send-test">${icon("bell", 13)} Probar alerta con voz</button>
         </div>
         <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
@@ -3932,6 +4200,10 @@ async function paymentVerifierConfigModal() {
   });
   $("#btn-vp-open-geo", mf)?.addEventListener("click", () => {
     closeModal();
+    if (!hasPlanFeature("gps_multisede")) {
+      lockedFeatureModal("gps_multisede");
+      return;
+    }
     businessGeoConfigModal(state.activeLocationId);
   });
 }
@@ -4433,7 +4705,7 @@ function customersView() {
   );
 }
 function reportsView() {
-  if (state.remote && !state.kardexReportLoading && !state.kardexReport) {
+  if (state.remote && hasPlanFeature("purchases_kardex") && !state.kardexReportLoading && !state.kardexReport) {
     state.kardexReportLoading = true;
     api("kardex")
       .then((res) => {
@@ -4445,7 +4717,7 @@ function reportsView() {
         state.kardexReportLoading = false;
       });
   }
-  const fin = state.kardexReport?.financials || null;
+  const fin = hasPlanFeature("purchases_kardex") ? (state.kardexReport?.financials || null) : null;
   const months = {};
   for (const s of state.sales.filter((s) => s.state === "paid")) {
     const k = new Date(s.paid_at * 1000).toLocaleDateString("en-CA", {
@@ -4464,7 +4736,7 @@ function reportsView() {
     head(
       "Reportes, Utilidad Real y Kárdex",
       "Ventas netas, costo promedio de mercadería, ganancia bruta real y stock sin rotación.",
-      (state.remote ? btn("Abrir Kárdex SUNAT 13.1", "kardex-modal", "", "clipboard") : "") +
+      (state.remote ? (hasPlanFeature("purchases_kardex") ? btn("Abrir Kárdex SUNAT 13.1", "kardex-modal", "", "clipboard") : `<button type="button" class="button is-locked-btn" data-locked-feature="purchases_kardex">${icon("lock", 14)} Kárdex SUNAT 13.1</button>`) : "") +
         btn("Exportar ventas", "export", "", "down"),
     ) +
     (fin
@@ -5477,15 +5749,44 @@ async function switchCompanyById(companyId, launchOnboarding = false) {
   toast(res.message || `Trabajando en ${state.company?.name}`);
 }
 
+function whatsappAiView() {
+  const unlocked = hasPlanFeature("whatsapp_ai");
+  const citasHref = buildCitasPrefillUrl(state.subscription?.plan_id || "omnicanal", "Contratar Add-on Bot WhatsApp IA (+S/ 99.90/mes)");
+  if (!unlocked) {
+    return (
+      head("Bot Vendedor WhatsApp con IA", "Complemento opcional conectado en vivo a tu inventario y cobros Yape.") +
+      `<section class="card" style="padding:20px;display:grid;gap:12px;">
+        <div class="notice">
+          <strong>${icon("lock", 17)} Módulo con candado · Complemento Add-on (+ S/ 99.90 / mes)</strong>
+          <p style="margin:6px 0 0;">Tu bot oficial de WhatsApp consulta tallas, colores y stock exacto de FLEXQR, envía fotos del catálogo y verifica comprobantes Yape/Plin sin digitar nada.</p>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;">
+          <a class="button primary" href="${esc(citasHref)}" target="_blank" rel="noopener">${icon("calendar", 14)} Agendar activación en /citas</a>
+          <button type="button" class="button is-locked-btn" data-locked-feature="whatsapp_ai">${icon("lock", 14)} Ver detalles del complemento (+ S/ 99.90/mes)</button>
+        </div>
+      </section>`
+    );
+  }
+  return (
+    head("Bot Vendedor WhatsApp con IA", "Complemento activo para tu negocio conectado en vivo a FLEXQR.") +
+    `<section class="card" style="padding:20px;">
+      <span class="badge stock-green">Complemento Activo</span>
+      <p style="margin-top:10px;">Tu empresa ya tiene habilitado el acceso API y vinculación para el Bot Vendedor WhatsApp IA.</p>
+      <a class="button primary" href="${esc(buildCitasPrefillUrl("omnicanal", "Soporte / ajuste Bot WhatsApp IA"))}" target="_blank" rel="noopener">Solicitar ajuste o flujo en /citas</a>
+    </section>`
+  );
+}
+
 function companiesView() {
   const list = state.companies?.length ? state.companies : [state.company];
   const isOwner = state.user?.role === "owner";
+  const canCreateCompany = Boolean(state.user?.is_super_admin || hasPlanFeature("extra_companies"));
   return (
     head(
       "Multi-Empresas",
       "Administra varios negocios independientes con inventario, sedes, caja y SUNAT 100% separados.",
-      isOwner
-        ? `${btn("Asistente paso a paso", "open-onboarding", "", "spark")} ${btn("Nueva empresa", "company-new", "primary", "plus")}`
+      isOwner || state.user?.is_super_admin
+        ? `${isOwner ? btn("Asistente paso a paso", "open-onboarding", "", "spark") + " " : ""}${canCreateCompany ? btn("Nueva empresa", "company-new", "primary", "plus") : `<button type="button" class="button is-locked-btn" data-locked-feature="extra_companies">${icon("lock", 14)} Nueva empresa (+S/ 79.90)</button>`}`
         : "",
     ) +
     `<div class="company-grid">
@@ -7238,11 +7539,19 @@ function suppliersView() {
   const list=activeTier?allSuppliers.filter((s)=>getSupplierTier(s.rating).key===activeTier):allSuppliers;
   return head("Proveedores y Compras","Calificación (1 a 3), ingreso ágil de mercadería con flete, costo promedio y cuentas por pagar.",(canEdit?btn("Recibir mercadería / Compra","purchase-new","","bag")+btn("Nuevo proveedor","supplier-new","primary","plus"):""))+
   `<section class="card table-card"><div class="toolbar"><span class="count">${list.length} ${list.length===1?"proveedor":"proveedores"}${activeTier?` de ${allSuppliers.length}`:""}</span><label class="supplier-filter-label"><span>Clasificación</span><select id="supplier-tier-filter" aria-label="Filtrar proveedores por clasificación"><option value="" ${!activeTier?"selected":""}>Todas (${allSuppliers.length})</option><option value="excelente" ${activeTier==="excelente"?"selected":""}>Excelente · 3 (${tierCounts.excelente})</option><option value="bueno" ${activeTier==="bueno"?"selected":""}>Bueno · 2 (${tierCounts.bueno})</option><option value="mala" ${activeTier==="mala"?"selected":""}>Mala · 1 (${tierCounts.mala})</option><option value="unrated" ${activeTier==="unrated"?"selected":""}>Sin calificar (${tierCounts.unrated})</option></select></label></div>${list.length?`<div class="table-wrap"><table><thead><tr><th>Proveedor</th><th>Calificación (1–3)</th><th>Clasificación</th><th>Contacto</th><th>Teléfono</th><th>Productos</th><th>Estado</th>${canEdit?"<th>Acciones</th>":""}</tr></thead><tbody>${list.map(s=>{const tier=getSupplierTier(s.rating);return `<tr><td><strong>${esc(s.name)}</strong></td><td>${canEdit?`<select class="supplier-rate-select" data-supplier-rate="${esc(s.id)}" aria-label="Calificar a ${esc(s.name)}">${supplierRatingOptionsHtml(s.rating)}</select>`:`<span class="badge ${tier.badgeClass}">${esc(tier.scoreText)}</span>`}</td><td><span class="badge ${tier.badgeClass}">${esc(tier.label)}</span></td><td>${esc(s.contact_name||"—")}</td><td>${esc(s.phone||"—")}</td><td>${s.product_count}</td><td><span class="badge ${s.active?"stock-green":"gray"}">${s.active?"Activo":"Inactivo"}</span></td>${canEdit?`<td><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="button small" data-purchase-supplier="${esc(s.id)}">Comprar</button><button class="button small" data-supplier-edit="${esc(s.id)}">Editar</button></div></td>`:""}</tr>`;}).join("")}</tbody></table></div>`:empty(activeTier?"Ningún proveedor en esta clasificación":"Todavía no hay proveedores",activeTier?"Prueba cambiando el filtro o califica un proveedor del 1 al 3.":"Agrega un proveedor y podrás calificarlo y registrar ingresos de mercadería.",canEdit?btn("Agregar proveedor","supplier-new","small primary","plus"):"")}</section>`+
-  `<section class="card table-card" style="margin-top:16px"><div class="card-head"><div><h2>Historial de Compras e Ingresos de Mercadería (${purchases.length})</h2><p>Modo híbrido: suma stock al instante, prorratea flete en el costo promedio e imprime etiquetas QR</p></div>${canEdit?btn("Nuevo ingreso","purchase-new","small primary","plus"):""}</div>${purchases.length?`<div class="table-wrap"><table><thead><tr><th>Código / Fecha</th><th>Proveedor / Sede</th><th>Comprobante</th><th>Prendas</th><th>Flete</th><th>Total</th><th>Pago / Saldo</th><th>Etiquetas</th></tr></thead><tbody>${purchases.slice(0,30).map((pu)=>`<tr><td><strong>${esc(pu.purchase_code)}</strong><div class="date-small">${date(pu.created_at)}</div></td><td><strong>${esc(pu.supplier_name)}</strong><div class="date-small">${esc(pu.location_name)}</div></td><td>${pu.doc_type==="01"?`Factura ${esc(pu.doc_serie)}-${esc(pu.doc_number)}`:pu.doc_type==="03"?`Boleta ${esc(pu.doc_serie)}-${esc(pu.doc_number)}`:"Ingreso rápido"}</td><td>${pu.units} unid.</td><td>${cash(pu.freight_cents)}</td><td><strong>${cash(pu.total_cents)}</strong></td><td>${pu.payment_status==="paid"?`<span class="badge stock-green">Pagado</span>`:`<span class="badge orange">Debe ${cash(pu.balance_due_cents)}</span>${pu.due_date?`<div class="date-small">Vence: ${esc(pu.due_date)}</div>`:""}${canPay?` <button type="button" class="button small" data-purchase-pay="${esc(pu.id)}">Abonar</button>`:""}`}</td><td><button type="button" class="button small" data-purchase-qr="${esc(pu.id)}">${icon("qr",13)} Imprimir QR</button></td></tr>`).join("")}</tbody></table></div>`:empty("Registra tu primer ingreso de mercadería","Al recibir prendas de tu proveedor, súmalas aquí en 1 paso para actualizar costos promedio e imprimir etiquetas QR.",canEdit?btn("Recibir mercadería","purchase-new","small primary","plus"):"")}</section>`;
+  `<section class="card table-card" style="margin-top:16px"><div class="card-head"><div><h2>Historial de Compras e Ingresos de Mercadería (${purchases.length})</h2><p>Modo híbrido: suma stock al instante, prorratea flete en el costo promedio e imprime etiquetas QR</p></div>${canEdit ? (hasPlanFeature("purchases_kardex") ? btn("Nuevo ingreso","purchase-new","small primary","plus") : `<button type="button" class="button small is-locked-btn" data-locked-feature="purchases_kardex">${icon("lock", 13)} Nuevo ingreso</button>`) : ""}</div>${purchases.length?`<div class="table-wrap"><table><thead><tr><th>Código / Fecha</th><th>Proveedor / Sede</th><th>Comprobante</th><th>Prendas</th><th>Flete</th><th>Total</th><th>Pago / Saldo</th><th>Etiquetas</th></tr></thead><tbody>${purchases.slice(0,30).map((pu)=>`<tr><td><strong>${esc(pu.purchase_code)}</strong><div class="date-small">${date(pu.created_at)}</div></td><td><strong>${esc(pu.supplier_name)}</strong><div class="date-small">${esc(pu.location_name)}</div></td><td>${pu.doc_type==="01"?`Factura ${esc(pu.doc_serie)}-${esc(pu.doc_number)}`:pu.doc_type==="03"?`Boleta ${esc(pu.doc_serie)}-${esc(pu.doc_number)}`:"Ingreso rápido"}</td><td>${pu.units} unid.</td><td>${cash(pu.freight_cents)}</td><td><strong>${cash(pu.total_cents)}</strong></td><td>${pu.payment_status==="paid"?`<span class="badge stock-green">Pagado</span>`:`<span class="badge orange">Debe ${cash(pu.balance_due_cents)}</span>${pu.due_date?`<div class="date-small">Vence: ${esc(pu.due_date)}</div>`:""}${canPay?` <button type="button" class="button small" data-purchase-pay="${esc(pu.id)}">Abonar</button>`:""}`}</td><td><button type="button" class="button small" data-purchase-qr="${esc(pu.id)}">${icon("qr",13)} Imprimir QR</button></td></tr>`).join("")}</tbody></table></div>`:empty("Registra tu primer ingreso de mercadería","Al recibir prendas de tu proveedor, súmalas aquí en 1 paso para actualizar costos promedio e imprimir etiquetas QR.",canEdit ? (hasPlanFeature("purchases_kardex") ? btn("Recibir mercadería","purchase-new","small primary","plus") : `<button type="button" class="button small is-locked-btn" data-locked-feature="purchases_kardex">${icon("lock", 13)} Recibir mercadería (Plan Negocio)</button>`) : "")}</section>`;
 }
 function locationsView() {
   const canEdit=state.user.role==="owner";
-  return head("Sedes","Existencias y ventas organizadas por ubicación.",canEdit?btn("Agregar sede","location-new","primary","plus"):"")+`<section class="card table-card"><div class="toolbar"><span class="count">${state.locations.length} sedes</span><span class="subtle">Sede seleccionada: ${esc(state.locations.find(l=>l.id===state.activeLocationId)?.name||"—")}</span></div>${state.locations.length?`<div class="table-wrap"><table><thead><tr><th>Sede</th><th>Dirección</th><th>Stock registrado</th><th>Estado</th><th>Web</th>${canEdit?"<th></th>":""}</tr></thead><tbody>${state.locations.map(l=>`<tr><td><strong>${esc(l.name)}</strong>${l.is_default?'<span class="badge blue">Principal</span>':''}</td><td>${esc(l.address||"—")}</td><td>${l.counted_products||0} productos contados</td><td><span class="badge ${l.active?"stock-green":"gray"}">${l.active?"Activa":"Inactiva"}</span></td><td>${l.is_default?"Stock del catálogo público":"Solo inventario local"}</td>${canEdit?`<td><button class="button small" data-location-edit="${esc(l.id)}">Editar</button></td>`:""}</tr>`).join("")}</tbody></table></div>`:""}<p class="subtle location-note">La sede principal controla disponibilidad en la web. Las demás sedes mantienen su stock y ventas por separado.</p></section>`;
+  const maxLocs = state.subscription?.limits?.max_locations || 1;
+  const activeLocs = state.locations.filter((l) => l.active).length;
+  const addLocBtn = canEdit
+    ? (canAddLocation() ? btn("Agregar sede","location-new","primary","plus") : `<button type="button" class="button is-locked-btn" data-locked-feature="extra_locations">${icon("lock", 14)} Agregar sede (+S/ 59.90/mes)</button>`)
+    : "";
+  const gpsLockBtn = !hasPlanFeature("gps_multisede")
+    ? `<button type="button" class="button small is-locked-btn" data-locked-feature="gps_multisede">${icon("lock", 13)} Geocerca GPS Multi-Sede</button>`
+    : "";
+  return head("Sedes",`Existencias y ventas organizadas por ubicación · ${activeLocs} de ${maxLocs} activas en tu plan.`,gpsLockBtn + (gpsLockBtn && addLocBtn ? " " : "") + addLocBtn)+`<section class="card table-card"><div class="toolbar"><span class="count">${state.locations.length} sedes</span><span class="subtle">Sede seleccionada: ${esc(state.locations.find(l=>l.id===state.activeLocationId)?.name||"—")}</span></div>${state.locations.length?`<div class="table-wrap"><table><thead><tr><th>Sede</th><th>Dirección</th><th>Stock registrado</th><th>Estado</th><th>Web</th>${canEdit?"<th></th>":""}</tr></thead><tbody>${state.locations.map(l=>`<tr><td><strong>${esc(l.name)}</strong>${l.is_default?'<span class="badge blue">Principal</span>':''}</td><td>${esc(l.address||"—")}</td><td>${l.counted_products||0} productos contados</td><td><span class="badge ${l.active?"stock-green":"gray"}">${l.active?"Activa":"Inactiva"}</span></td><td>${l.is_default?"Stock del catálogo público":"Solo inventario local"}</td>${canEdit?`<td><button class="button small" data-location-edit="${esc(l.id)}">Editar</button></td>`:""}</tr>`).join("")}</tbody></table></div>`:""}<p class="subtle location-note">La sede principal controla disponibilidad en la web. Las demás sedes mantienen su stock y ventas por separado.</p></section>`;
 }
 function auditView() {
   const q = state.search.toLowerCase(),
@@ -12307,7 +12616,7 @@ function receipt(s) {
       <button type="button" class="button small" data-action="print-receipt">${icon("printer", 13)} Imprimir comprobante</button>
       ${s.has_xml ? `<a class="button small" href="/api/invoices/xml?order_id=${encodeURIComponent(s.id)}&kind=xml" download>Descargar XML ↓</a>` : ""}
       ${s.has_cdr ? `<a class="button small" href="/api/invoices/xml?order_id=${encodeURIComponent(s.id)}&kind=cdr" download>Descargar CDR SUNAT ↓</a>` : ""}
-      ${state.remote ? `<button type="button" class="button small" data-credit-note="${esc(s.id)}">Cambio / Nota de Crédito (07)</button>` : ""}
+      ${state.remote ? (hasPlanFeature("credit_notes") ? `<button type="button" class="button small" data-credit-note="${esc(s.id)}">Cambio / Nota de Crédito (07)</button>` : `<button type="button" class="button small is-locked-btn" data-locked-feature="credit_notes">${icon("lock", 12)} Nota de Crédito (07)</button>`) : ""}
       ${s.doc_type && s.doc_type !== "NV" && s.sunat_status !== "accepted" ? `<button type="button" class="button small primary" data-retry-invoice="${esc(s.id)}">Reenviar a SUNAT</button>` : ""}
     </div>`,
   );
@@ -13800,6 +14109,14 @@ document.addEventListener("click", async (e) => {
       nav("onboarding");
       return;
     }
+    if (action === "open-subscription") {
+      subscriptionPlansModal();
+      return;
+    }
+    if (el.dataset.lockedFeature) {
+      lockedFeatureModal(el.dataset.lockedFeature);
+      return;
+    }
     if (action === "manage-users") nav("users");
     if (action === "blind-close") {
       blindCloseCashModal();
@@ -15224,6 +15541,29 @@ try {
   }
   shell();
   startPaymentAlertsPolling();
+  if (
+    state.remote &&
+    !state.user?.is_super_admin &&
+    (urlQuery.get("mostrar_citas") === "1" || state.subscription?.requires_activation)
+  ) {
+    const shownKey = `flexqr-citas-shown-${state.company?.id || "trial"}`;
+    const forced = urlQuery.get("mostrar_citas") === "1";
+    let already = false;
+    try {
+      already = sessionStorage.getItem(shownKey) === "1";
+    } catch {}
+    if (forced || !already) {
+      try {
+        sessionStorage.setItem(shownKey, "1");
+      } catch {}
+      if (forced && typeof history?.replaceState === "function") {
+        urlQuery.delete("mostrar_citas");
+        const cleanQs = urlQuery.toString();
+        history.replaceState(null, "", location.pathname + (cleanQs ? `?${cleanQs}` : ""));
+      }
+      requestAnimationFrame(() => subscriptionPlansModal({ fromLogin: true }));
+    }
+  }
 } catch (err) {
   $("#app").innerHTML =
     `<div class="boot"><h1>No se pudo abrir el espacio</h1><p>${esc(err.message)}</p><button class="button" id="retry">Reintentar</button></div>`;

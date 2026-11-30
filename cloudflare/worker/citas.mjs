@@ -379,7 +379,7 @@ export function renderCitasPageHtml(origin = "https://stock.comunidadfortaleza.c
     /* Google Ads inspired Budget Cards + Slider */
     .gads-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
       margin-bottom: 14px;
     }
@@ -683,22 +683,36 @@ export function renderCitasPageHtml(origin = "https://stock.comunidadfortaleza.c
         </div>
 
         <div class="gads-grid" id="gads-cards">
-          <button type="button" class="gads-card" data-tier="inicio" data-amount="350">
-            <span class="gads-name">Inicio Rápido</span>
-            <span class="gads-price">S/ 350</span>
-            <span class="gads-desc">POS, inventario QR, caja ciega y Boletas/Facturas SUNAT directo.</span>
+          <button type="button" class="gads-card" data-tier="emprendedor" data-amount="69.90">
+            <span class="gads-name">Emprendedor QR</span>
+            <span class="gads-price">S/ 69.90/mes</span>
+            <span class="gads-desc">1 sede · 2 usuarios · POS, QR, Caja Ciega y hasta 300 CPE SUNAT/mes (Impl. S/ 190).</span>
           </button>
-          <button type="button" class="gads-card is-selected" data-tier="negocio-web" data-amount="650">
+          <button type="button" class="gads-card" data-tier="negocio" data-amount="119.90">
+            <span class="gads-name">Negocio Anti-Estafas</span>
+            <span class="gads-price">S/ 119.90/mes</span>
+            <span class="gads-desc">APK Yape/Plin con Voz + Arqueo Z Anti-Robo, Separados QR y Kárdex 13.1 (Impl. S/ 350).</span>
+          </button>
+          <button type="button" class="gads-card is-selected" data-tier="omnicanal" data-amount="169.90">
             <span class="gads-rec">Recomendado</span>
-            <span class="gads-name">Negocio + Catálogo Web</span>
-            <span class="gads-price">S/ 650</span>
-            <span class="gads-desc">Sistema completo + Catálogo Web tipo Xiliana + Anti-Estafas Yape.</span>
+            <span class="gads-name">Omnicanal + Catálogo Web</span>
+            <span class="gads-price">S/ 169.90/mes</span>
+            <span class="gads-desc">Hasta 2 sedes + Catálogo Web sincronizado al stock tipo Xiliana (Impl. S/ 650).</span>
           </button>
-          <button type="button" class="gads-card" data-tier="multisede" data-amount="1400">
-            <span class="gads-name">Multi-Sede / A Medida</span>
-            <span class="gads-price">S/ 1,400</span>
-            <span class="gads-desc">Varias sedes con GPS, migración asistida y personalización.</span>
+          <button type="button" class="gads-card" data-tier="multisede" data-amount="269.90">
+            <span class="gads-name">Multi-Sede Pro + GPS</span>
+            <span class="gads-price">S/ 269.90/mes</span>
+            <span class="gads-desc">3 sedes incluidas con Geocerca GPS automática y soporte prioritario (Impl. S/ 1,400).</span>
           </button>
+        </div>
+
+        <div style="margin-top:12px;">
+          <div style="font-size:13px;font-weight:700;margin-bottom:7px;">Complementos opcionales (Add-ons):</div>
+          <div class="choice-row" id="citas-addons-row">
+            <button type="button" class="choice-chip" data-addon="Bot WhatsApp IA (+S/ 99.90/mes)">Bot WhatsApp IA (+S/ 99.90/mes)</button>
+            <button type="button" class="choice-chip" data-addon="Sede Adicional (+S/ 59.90/mes)">Sede extra (+S/ 59.90/mes)</button>
+            <button type="button" class="choice-chip" data-addon="Empresa/RUC Extra (+S/ 79.90/mes)">Empresa / RUC extra (+S/ 79.90/mes)</button>
+          </div>
         </div>
 
         <div class="gads-custom-box">

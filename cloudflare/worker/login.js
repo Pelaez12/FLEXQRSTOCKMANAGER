@@ -25,13 +25,13 @@ function syncModeUI() {
   });
   if (modeTitle) {
     modeTitle.textContent = isOnboarding
-      ? "Prepara tu negocio paso a paso."
+      ? "Prueba FLEXQR gratis por 3 días."
       : "Bienvenido a FLEXQR.";
   }
   if (modeDesc) {
     modeDesc.textContent = isOnboarding
-      ? "Inicia con tu Gmail y te guiaremos paso a paso: nombre del negocio, sedes, inventario rápido, contactos del celular, SUNAT y app móvil."
-      : "Ingresa con tu cuenta Gmail registrada para abrir el espacio de trabajo de tu empresa.";
+      ? "Inicia con tu Gmail, carga tu inventario y prueba el POS por 72 horas sin compromisos."
+      : "Ingresa con tu cuenta Gmail (si es cuenta nueva, activaremos tus 3 días de prueba al instante).";
   }
   if (onboardingChecklist) {
     onboardingChecklist.hidden = !isOnboarding;
@@ -105,7 +105,7 @@ async function boot() {
               },
               body: JSON.stringify({
                 credential: result.credential,
-                onboarding: isOnboarding,
+                onboarding: nextParam !== "/conectar-apk",
               }),
             });
             const data = await r.json();

@@ -31,6 +31,13 @@
     return `${d} de ${MONTHS_ES[m - 1]} ${y}`;
   }
 
+  const PLAN_DEFAULT_AMOUNTS = {
+    emprendedor: 70,
+    negocio: 120,
+    omnicanal: 170,
+    multisede: 270,
+  };
+  const initPlan = PLAN_DEFAULT_AMOUNTS[params.get("plan")] ? params.get("plan") : "omnicanal";
   const initDate = firstAvailableDate();
   const state = {
     viewYear: initDate.getFullYear(),
@@ -38,9 +45,10 @@
     date: /^\d{4}-\d{2}-\d{2}$/.test(params.get("fecha") || "") ? params.get("fecha") : isoDate(initDate),
     time: TIME_SLOTS.includes(params.get("hora") || "") ? params.get("hora") : "10:00",
     modality: params.get("modalidad") === "Presencial (Lima)" ? "Presencial (Lima)" : "Remota (Meet / Zoom)",
-    budget: Math.max(150, Math.min(20000, Number(params.get("presupuesto")) || 650)),
-    tier: "negocio-web",
+    budget: Math.max(69, Math.min(20000, Number(params.get("presupuesto")) || PLAN_DEFAULT_AMOUNTS[initPlan] || 170)),
+    tier: initPlan,
     catalog: params.get("catalogo") || "Sí, quiero catálogo web tipo Xiliana Boutique",
+    addons: [],
   };
 
   const $ = (s) => document.querySelector(s);
@@ -51,6 +59,7 @@
   if (params.get("whatsapp") && $("#f-whatsapp")) $("#f-whatsapp").value = params.get("whatsapp");
   if (params.get("negocio") && $("#f-business")) $("#f-business").value = params.get("negocio");
   if (params.get("notas") && $("#f-notes")) $("#f-notes").value = params.get("notas");
+  else if (params.get("correo") && $("#f-notes")) $("#f-notes").value = `Gmail de cuenta: ${params.get("correo")}`;
   if (params.get("rubro") && $("#f-industry")) {
     const wanted = params.get("rubro").toLowerCase();
     const opt = [...$("#f-industry").options].find((o) => o.value.toLowerCase().includes(wanted));
@@ -59,27 +68,28 @@
 
   function syncBudgetUI() {
     const b = state.budget;
-    if ($("#budget-slider")) $("#budget-slider").value = String(Math.min(3500, b));
+    if ($("#budget-slider")) $("#budget-slider").value = String(Math.min(3500, Math.max(150, b)));
     if ($("#budget-input")) $("#budget-input").value = String(b);
     if ($("#sum-budget")) $("#sum-budget").textContent = `S/ ${b.toLocaleString("es-PE")}`;
 
-    if (b < 500) state.tier = "inicio";
-    else if (b < 1100) state.tier = "negocio-web";
+    if (b < 100) state.tier = "emprendedor";
+    else if (b < 150) state.tier = "negocio";
+    else if (b < 240) state.tier = "omnicanal";
     else state.tier = "multisede";
 
     $$("#gads-cards .gads-card").forEach((c) => {
       c.classList.toggle("is-selected", c.dataset.tier === state.tier);
     });
 
-    const pct = Math.max(12, Math.min(100, Math.round(((b - 150) / (2500 - 150)) * 100)));
+    const pct = Math.max(12, Math.min(100, Math.round(((b - 69) / (1500 - 69)) * 100)));
     if ($("#budget-meter")) $("#budget-meter").style.width = `${pct}%`;
 
     const features = [
-      ["POS + Inventario QR + SUNAT", b >= 150],
-      ["Importador Excel / Bsale / Alegra", b >= 250],
-      ["Detector Anti-Estafas Yape / Plin", b >= 350],
-      ["Catálogo Web tipo Xiliana Boutique", b >= 500],
-      ["Multi-Sede + Mapa GPS + Migración asistida", b >= 1000],
+      ["POS + Etiquetas QR + SUNAT (hasta 300 CPE/mes)", b >= 69],
+      ["APK Detector Anti-Estafas Yape/Plin con Voz", b >= 119],
+      ["Separados QR + Compras + Kárdex 13.1", b >= 119],
+      ["Catálogo Web en vivo + 2 Sedes (tipo Xiliana)", b >= 169],
+      ["3 Sedes + Geocerca GPS automática", b >= 269],
     ];
     if ($("#budget-includes")) {
       $("#budget-includes").innerHTML = features
@@ -198,8 +208,19 @@
 
   $$("#gads-cards .gads-card").forEach((card) => {
     card.addEventListener("click", () => {
-      state.budget = Number(card.dataset.amount || 650);
+      state.budget = Math.round(Number(card.dataset.amount || 170));
+      state.tier = card.dataset.tier || "omnicanal";
       syncBudgetUI();
+    });
+  });
+
+  $$("#citas-addons-row .choice-chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const lbl = btn.dataset.addon;
+      if (!lbl) return;
+      if (state.addons.includes(lbl)) state.addons = state.addons.filter((x) => x !== lbl);
+      else state.addons.push(lbl);
+      btn.classList.toggle("is-picked", state.addons.includes(lbl));
     });
   });
 
@@ -287,7 +308,7 @@
       budget_pen: state.budget,
       budget_tier: state.tier,
       wants_web_catalog: state.catalog,
-      notes: $("#f-notes")?.value.trim() || "",
+      notes: [$("#f-notes")?.value.trim() || "", state.addons.length ? `Add-ons: ${state.addons.join(", ")}` : ""].filter(Boolean).join(" | "),
       source: params.get("origen") || "citas-web",
     };
 

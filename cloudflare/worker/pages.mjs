@@ -672,9 +672,9 @@ export function page(
     script = '<script src="/login.js" defer></script>';
     content = `<main class="login-main">
       <section class="login-story">
-        <p class="pill">FLEXQR · Plataforma Multi-Empresas</p>
-        <h1>Tu negocio,<br>listo paso<br>a paso.</h1>
-        <p>Entra a tu empresa actual o crea un espacio nuevo con tu Gmail para dejar todo tu negocio configurado en minutos.</p>
+        <p class="pill">FLEXQR · Plataforma Multi-Empresas · 3 Días Gratis</p>
+        <h1>Tu negocio,<br>en orden desde<br>el primer día.</h1>
+        <p>Inicia sesión con tu Gmail y obtén <strong>3 días de prueba gratuita</strong> para cargar tu inventario y probar el POS. Cada funcionalidad avanzada muestra exactamente el plan que la desbloquea.</p>
         <div class="login-roles">
           <span>Multi-Empresas <small>Espacios aislados</small></span>
           <span>Paso a paso <small>Guiado y con alertas</small></span>

@@ -43,6 +43,8 @@ class D1 {
       "0019-purchases-kardex-returns.sql",
       "0020-layaways-and-credits.sql",
       "0021-payment-push-verifier.sql",
+      "0022-security-citas-and-heartbeat.sql",
+      "0023-plans-trials-and-addons.sql",
     ]) {
       this.sqlite.exec(readFileSync(new URL("cloudflare/" + file, root), "utf8"));
     }
@@ -2912,7 +2914,8 @@ test("Detector Anti-Estafas Yape/Interbank/BBVA: horario laboral Lima, Modo Priv
     const cTest = await call(f, "/api/payment-alerts/test", cashier, { app_id: "yape", amount_cents: 5000 });
     assert.equal(cTest.status, 403);
 
-    // 2. Owner configura GPS en una sucursal (Miraflores, Lima)
+    // 2. Owner habilita Plan Multi-Sede GPS y configura GPS en una sucursal (Miraflores, Lima)
+    f.db.sqlite.prepare("UPDATE company_subscriptions SET plan_id='multisede', monthly_price_cents=26990 WHERE company_id='company-xiliana'").run();
     const locRes = await call(f, "/api/locations", owner, {
       id: "location-main",
       name: "Tienda Principal Miraflores",

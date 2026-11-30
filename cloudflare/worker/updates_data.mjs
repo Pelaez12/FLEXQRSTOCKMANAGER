@@ -2,10 +2,33 @@
 // para buscadores (Google Search / AI Overviews) y asistentes IA (Gemini, ChatGPT, Perplexity).
 // Regla estricta: CERO emojis Unicode en este archivo.
 
-export const CURRENT_PUBLIC_VERSION = "v39";
+export const CURRENT_PUBLIC_VERSION = "v40";
 export const CURRENT_RELEASE_DATE = "2026-11-30";
 
 export const PUBLIC_UPDATES = [
+  {
+    id: "v40-prueba-3-dias-candados-por-plan-y-citas-automaticas",
+    version: "v40.0",
+    date: "2026-11-30",
+    dateLabel: "30 nov 2026",
+    category: "pos",
+    categoryLabel: "Planes, Prueba y Candados",
+    badge: "NUEVO · DESTACADO",
+    title: "Prueba Gratuita de 3 Días, Aviso «Activa tu cuenta», Candados por Plan (.90) y Citas Automáticas",
+    summary:
+      "Cada nueva cuenta Gmail inicia con 3 días de prueba gratuita sobre la base Emprendedor (S/ 69.90/mes) para cargar su inventario y probar el POS, mostrando de forma permanente «Activa tu cuenta», acceso directo a /citas y candados visuales en módulos superiores y Add-ons.",
+    forWho: "Nuevos comercios probando FLEXQR por primera vez y tiendas activas como Xiliana Boutique en Plan Omnicanal + Catálogo Web (S/ 169.90/mes).",
+    howItWorks: [
+      "Al iniciar sesión con una cuenta Gmail nueva se crea su espacio aislado por 72 horas y se muestra la invitación directa a /citas y el botón permanente «Activa tu cuenta».",
+      "Los módulos exclusivos de Negocio Anti-Estafas (S/ 119.90/mes), Omnicanal + Catálogo Web (S/ 169.90/mes), Multi-Sede Pro + GPS (S/ 269.90/mes) y Add-ons (+S/ 99.90 Bot WhatsApp IA, +S/ 59.90 Sede extra, +S/ 79.90 RUC extra) muestran un candado hasta activarlos.",
+      "El Soporte Oficial FLEXQR administra y activa cada plan y complemento al instante desde el Control Maestro de Suscripción.",
+    ],
+    keywords: [
+      "planes pos sunat mensualidad peru 69.90 119.90 169.90",
+      "prueba gratuita 3 dias sistema inventario peru",
+      "xiliana boutique plan omnicanal catalogo web",
+    ],
+  },
   {
     id: "v39-blindaje-anti-fraude-yape-cierre-ciego-citas-y-apk-v120",
     version: "v39.0",
