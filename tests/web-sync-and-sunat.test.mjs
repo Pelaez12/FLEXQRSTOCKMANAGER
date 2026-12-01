@@ -730,7 +730,7 @@ test("/public/catalog-feed devuelve category_counts en tiempo real solo de prend
     assert.equal(resEmpty.status, 200);
     assert.equal(
       resEmpty.headers.get("Cache-Control"),
-      "public, max-age=30, s-maxage=120, stale-while-revalidate=300",
+      "public, max-age=0, s-maxage=120, must-revalidate, stale-while-revalidate=300",
     );
     const emptyFeed = await resEmpty.json();
     assert.equal(emptyFeed.category_counts["Vestidos cortos con brillo"], 0);
@@ -2886,10 +2886,10 @@ test("Detector Anti-Estafas Yape/Interbank/BBVA: horario laboral Lima, Modo Priv
         { waitUntil() {} },
       );
 
-    // Lunes 30 Nov 2026 14:00 hora Lima (UTC-5 -> 19:00 UTC)
-    const mondayLima1400 = Math.floor(Date.UTC(2026, 10, 30, 19, 0, 0) / 1000);
-    // Lunes 30 Nov 2026 23:30 hora Lima (UTC-5 -> 1 Dic 04:30 UTC)
-    const mondayLima2330 = Math.floor(Date.UTC(2026, 11, 1, 4, 30, 0) / 1000);
+    const limaNow = new Date(Date.now() - 5 * 3600 * 1000);
+    const dayShift = limaNow.getUTCDay() === 0 ? 1 : 0;
+    const mondayLima1400 = Math.floor(Date.UTC(limaNow.getUTCFullYear(), limaNow.getUTCMonth(), limaNow.getUTCDate() + dayShift, 19, 0, 0) / 1000);
+    const mondayLima2330 = mondayLima1400 + Math.floor(9.5 * 3600);
 
     // 4. Pago Yape real con código de seguridad de 3 dígitos y GPS cerca de la sede
     const yapeRes = await pushWebhook({
