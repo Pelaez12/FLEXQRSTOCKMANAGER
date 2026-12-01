@@ -58,11 +58,13 @@ p {
   justify-content: space-between;
   align-items: center;
   gap: 25px;
+  min-width: 0;
 }
 .brand {
   display: inline-flex;
   align-items: center;
   gap: 11px;
+  flex-shrink: 0;
 }
 .mark {
   width: 41px;
@@ -90,8 +92,12 @@ p {
 .nav nav {
   display: flex;
   align-items: center;
-  gap: 32px;
+  gap: 20px;
   font-size: 13px;
+  min-width: 0;
+}
+.nav nav > a {
+  white-space: nowrap;
 }
 .button {
   display: inline-flex;
@@ -123,7 +129,10 @@ p {
 }
 .button.small {
   min-height: 42px;
-  padding: 10px 17px;
+  padding: 10px 14px;
+  gap: 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .hero {
   display: grid;
@@ -465,6 +474,32 @@ p {
   z-index: 10;
   background: #fff;
   padding: 10px;
+}
+@media (max-width: 1180px) {
+  .wrap {
+    width: calc(100% - 48px);
+  }
+  .nav {
+    gap: 14px;
+  }
+  .nav nav {
+    gap: 12px;
+    font-size: 12.5px;
+  }
+  .nav nav .button.small {
+    padding: 9px 12px;
+    font-size: 12px;
+    gap: 6px;
+  }
+}
+@media (max-width: 1060px) {
+  .nav nav > a:not(.button),
+  .nav nav > a.nav-updates-link {
+    display: none;
+  }
+  .nav nav {
+    gap: 10px;
+  }
 }
 @media (max-width: 1000px) {
   .hero {

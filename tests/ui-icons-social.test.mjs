@@ -47,6 +47,11 @@ test("sin emojis, logos oficiales PNG (sin SVG de marca), modal horizontal y red
   const pages = read("cloudflare/worker/pages.mjs");
   const landing = read("cloudflare/worker/landing.js");
   const css = read("app/styles.css");
+  const siteCss = read("cloudflare/worker/site.css");
+
+  assert.match(siteCss, /@media \(max-width: 1060px\)/);
+  assert.match(siteCss, /\.nav nav > a\.nav-updates-link/);
+  assert.match(siteCss, /\.button\.small\s*\{[\s\S]*white-space:\s*nowrap;/);
 
   // Official PNG logos (no fake letter-F brand badges)
   assert.doesNotMatch(app, /<span class="brand-mark">F<\/span>/);

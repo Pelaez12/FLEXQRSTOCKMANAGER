@@ -248,6 +248,8 @@ test("PWA: manifest, service worker, iconos y CSP son servidos correctamente", a
     const csp = swResp.headers.get("Content-Security-Policy");
     assert.match(csp, /worker-src 'self'/);
     assert.match(csp, /manifest-src 'self'/);
+    assert.match(csp, /script-src[^;]*https:\/\/static\.cloudflareinsights\.com/);
+    assert.match(csp, /connect-src[^;]*https:\/\/cloudflareinsights\.com/);
     const pp = swResp.headers.get("Permissions-Policy");
     assert.match(pp, /camera=\(self\)/);
   } finally {
