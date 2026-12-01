@@ -142,8 +142,11 @@ export async function getCompanySubscription(env, companyId = DEFAULT_COMPANY_ID
       requires_activation: false,
       trial_started_at: null,
       trial_ends_at: null,
+      current_period_ends_at: null,
       trial_remaining_seconds: 0,
       trial_remaining_days: 0,
+      billing_remaining_days: 0,
+      billing_due_soon: false,
       plan,
       addons: { whatsapp_ai: false, extra_locations: 0, extra_companies: 0 },
       features: {
@@ -262,8 +265,15 @@ export async function getCompanySubscription(env, companyId = DEFAULT_COMPANY_ID
   const isTrial = row.plan_status === "trial";
   const trialEndsAt = row.trial_ends_at ? Number(row.trial_ends_at) : null;
   const trialStartedAt = row.trial_started_at ? Number(row.trial_started_at) : null;
+  const currentPeriodEndsAt = row.current_period_ends_at ? Number(row.current_period_ends_at) : null;
   const remainingSec = trialEndsAt ? Math.max(0, trialEndsAt - now) : 0;
   const remainingDays = trialEndsAt ? Math.max(0, Math.ceil(remainingSec / 86400)) : 0;
+  const billingRemainingSec = currentPeriodEndsAt ? Math.max(0, currentPeriodEndsAt - now) : 0;
+  const billingRemainingDays = currentPeriodEndsAt ? Math.max(0, Math.ceil(billingRemainingSec / 86400)) : 0;
+  const billingDueSoon =
+    row.plan_status === "active" &&
+    currentPeriodEndsAt !== null &&
+    currentPeriodEndsAt - now <= 5 * 86400;
   const trialExpired =
     (isTrial && trialEndsAt !== null && now > trialEndsAt) ||
     row.plan_status === "expired" ||
@@ -289,8 +299,11 @@ export async function getCompanySubscription(env, companyId = DEFAULT_COMPANY_ID
     requires_activation: isTrial || trialExpired,
     trial_started_at: trialStartedAt,
     trial_ends_at: trialEndsAt,
+    current_period_ends_at: currentPeriodEndsAt,
     trial_remaining_seconds: remainingSec,
     trial_remaining_days: remainingDays,
+    billing_remaining_days: billingRemainingDays,
+    billing_due_soon: billingDueSoon,
     notes: row.notes || "",
     plan,
     addons: {
@@ -354,11 +367,29 @@ export async function updateCompanySubscriptionByAdmin(env, user, p = {}) {
 
   let trialStart = existing?.trial_started_at ?? null;
   let trialEnd = existing?.trial_ends_at ?? null;
+  let currentPeriodEndsAt = existing?.current_period_ends_at ? Number(existing.current_period_ends_at) : null;
   const extendDays = Number(p.extend_trial_days || 0);
   if (planStatus === "trial") {
     const days = extendDays > 0 ? Math.min(90, extendDays) : 3;
     trialStart = trialStart || now;
     trialEnd = extendDays > 0 ? Math.max(now, Number(trialEnd || now)) + days * 86400 : (trialEnd || now + days * 86400);
+  }
+  if (p.current_period_ends_at !== undefined && p.current_period_ends_at !== null && p.current_period_ends_at !== "") {
+    const rawPeriod = String(p.current_period_ends_at).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(rawPeriod)) {
+      const parsed = Math.floor(Date.parse(`${rawPeriod}T23:59:59-05:00`) / 1000);
+      if (Number.isFinite(parsed) && parsed > 0) currentPeriodEndsAt = parsed;
+    } else if (Number.isFinite(Number(rawPeriod)) && Number(rawPeriod) > 0) {
+      currentPeriodEndsAt = Math.round(Number(rawPeriod));
+    }
+  } else {
+    const paidDays = Number(p.paid_days || 0);
+    if (planStatus === "active" && Number.isFinite(paidDays) && paidDays > 0) {
+      const baseTs = Math.max(now, Number(currentPeriodEndsAt || now));
+      currentPeriodEndsAt = baseTs + Math.min(730, Math.round(paidDays)) * 86400;
+    } else if (planStatus === "active" && !currentPeriodEndsAt) {
+      currentPeriodEndsAt = now + 30 * 86400;
+    }
   }
 
   const planPriceCents = PLAN_CATALOG[planId].monthly_cents;
@@ -366,9 +397,9 @@ export async function updateCompanySubscriptionByAdmin(env, user, p = {}) {
     .prepare(
       `INSERT INTO company_subscriptions(
         company_id, plan_id, plan_status, billing_cycle, monthly_price_cents,
-        trial_started_at, trial_ends_at, addon_whatsapp_ai, addon_extra_locations,
+        trial_started_at, trial_ends_at, current_period_ends_at, addon_whatsapp_ai, addon_extra_locations,
         addon_extra_companies, notes, updated_by, updated_at
-      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(company_id) DO UPDATE SET
         plan_id=excluded.plan_id,
         plan_status=excluded.plan_status,
@@ -376,6 +407,7 @@ export async function updateCompanySubscriptionByAdmin(env, user, p = {}) {
         monthly_price_cents=excluded.monthly_price_cents,
         trial_started_at=excluded.trial_started_at,
         trial_ends_at=excluded.trial_ends_at,
+        current_period_ends_at=excluded.current_period_ends_at,
         addon_whatsapp_ai=excluded.addon_whatsapp_ai,
         addon_extra_locations=excluded.addon_extra_locations,
         addon_extra_companies=excluded.addon_extra_companies,
@@ -391,6 +423,7 @@ export async function updateCompanySubscriptionByAdmin(env, user, p = {}) {
       planPriceCents,
       trialStart,
       trialEnd,
+      currentPeriodEndsAt,
       addonWhatsapp,
       addonLocations,
       addonCompanies,
@@ -410,8 +443,8 @@ export async function updateCompanySubscriptionByAdmin(env, user, p = {}) {
       "subscription.admin.update",
       "company_subscription",
       cid,
-      existing ? JSON.stringify({ plan_id: existing.plan_id, plan_status: existing.plan_status }) : null,
-      JSON.stringify({ plan_id: planId, plan_status: planStatus, addonWhatsapp, addonLocations, addonCompanies }),
+      existing ? JSON.stringify({ plan_id: existing.plan_id, plan_status: existing.plan_status, current_period_ends_at: existing.current_period_ends_at ?? null }) : null,
+      JSON.stringify({ plan_id: planId, plan_status: planStatus, current_period_ends_at: currentPeriodEndsAt, addonWhatsapp, addonLocations, addonCompanies }),
       now,
     )
     .run()
@@ -422,5 +455,160 @@ export async function updateCompanySubscriptionByAdmin(env, user, p = {}) {
     ok: true,
     subscription,
     message: `Suscripción actualizada: ${subscription.plan_name} (${planStatus})`,
+  };
+}
+
+export async function getSuperAdminSaasOverview(env, user) {
+  if (!isSuperAdminUser(user)) {
+    fail(403, "Solo el Soporte Oficial FLEXQR puede consultar el panel maestro SaaS.");
+  }
+  const db = env.XILIANA_DB;
+  await ensureSubscriptionSchema(db);
+  const now = epoch();
+
+  const rows = (
+    await db
+      .prepare(
+        `SELECT
+          c.id, c.name, c.slug, c.industry, c.phone, c.contact_email, c.ruc, c.created_at,
+          cs.plan_id, cs.plan_status, cs.billing_cycle, cs.trial_started_at, cs.trial_ends_at,
+          cs.current_period_ends_at, cs.addon_whatsapp_ai, cs.addon_extra_locations, cs.addon_extra_companies,
+          cs.notes, cs.updated_at,
+          (SELECT COUNT(*) FROM products p WHERE COALESCE(p.company_id,'company-xiliana')=c.id AND p.archived_at IS NULL) AS product_count,
+          (SELECT COUNT(*) FROM locations l WHERE COALESCE(l.company_id,'company-xiliana')=c.id AND l.active=1) AS location_count
+        FROM companies c
+        LEFT JOIN company_subscriptions cs ON cs.company_id = c.id
+        WHERE c.active = 1
+        ORDER BY c.created_at ASC`,
+      )
+      .all()
+      .catch(() => ({ results: [] }))
+  )?.results || [];
+
+  const ownerRows = (
+    await db
+      .prepare(
+        `SELECT cm.company_id, u.email, u.name
+        FROM company_memberships cm
+        JOIN users u ON u.id = cm.user_id
+        WHERE cm.active = 1 AND u.active = 1 AND cm.role = 'owner'
+          AND LOWER(u.email) <> 'fabrizziopelaez91@gmail.com'
+        ORDER BY u.created_at ASC`,
+      )
+      .all()
+      .catch(() => ({ results: [] }))
+  )?.results || [];
+
+  const ownersByCompany = new Map();
+  for (const o of ownerRows) {
+    if (!ownersByCompany.has(o.company_id)) ownersByCompany.set(o.company_id, o);
+  }
+
+  const apptRow = await db
+    .prepare("SELECT COUNT(*) AS n FROM business_appointments WHERE COALESCE(status,'pending')='pending'")
+    .first()
+    .catch(() => ({ n: 0 }));
+
+  let mrrCents = 0;
+  let activeCount = 0;
+  let trialCount = 0;
+  let expiringSoonCount = 0;
+  let expiredCount = 0;
+
+  const companies = rows.map((r) => {
+    const planId = PLAN_CATALOG[r.plan_id] ? r.plan_id : (r.id === DEFAULT_COMPANY_ID ? "omnicanal" : "emprendedor");
+    const plan = PLAN_CATALOG[planId];
+    const rawStatus = r.plan_status || (r.id === DEFAULT_COMPANY_ID ? "active" : "trial");
+    const addonWa = Boolean(Number(r.addon_whatsapp_ai || 0));
+    const addonLocs = Math.max(0, Number(r.addon_extra_locations || 0));
+    const addonCos = Math.max(0, Number(r.addon_extra_companies || 0));
+    const totalMonthlyCents =
+      plan.monthly_cents +
+      (addonWa ? ADDON_CATALOG.whatsapp_ai.monthly_cents : 0) +
+      addonLocs * ADDON_CATALOG.extra_locations.monthly_cents +
+      addonCos * ADDON_CATALOG.extra_companies.monthly_cents;
+
+    const trialEndsAt = r.trial_ends_at ? Number(r.trial_ends_at) : null;
+    const periodEndsAt = r.current_period_ends_at ? Number(r.current_period_ends_at) : null;
+    const isTrial = rawStatus === "trial";
+    const isTrialExpired = isTrial && trialEndsAt !== null && now > trialEndsAt;
+    const effectiveStatus = isTrialExpired ? "expired" : rawStatus;
+
+    let dueDays = null;
+    let isDueSoon = false;
+    if (effectiveStatus === "trial" && trialEndsAt) {
+      dueDays = Math.ceil((trialEndsAt - now) / 86400);
+      isDueSoon = trialEndsAt - now <= 86400;
+    } else if (effectiveStatus === "active" && periodEndsAt) {
+      dueDays = Math.ceil((periodEndsAt - now) / 86400);
+      isDueSoon = periodEndsAt - now <= 5 * 86400;
+    }
+
+    if (effectiveStatus === "active") {
+      activeCount += 1;
+      mrrCents += totalMonthlyCents;
+      if (isDueSoon) expiringSoonCount += 1;
+    } else if (effectiveStatus === "trial") {
+      trialCount += 1;
+      if (isDueSoon) expiringSoonCount += 1;
+    } else {
+      expiredCount += 1;
+    }
+
+    const owner = ownersByCompany.get(r.id);
+    const urgencyRank =
+      effectiveStatus === "expired" || effectiveStatus === "suspended"
+        ? 1
+        : isDueSoon
+          ? 2
+          : effectiveStatus === "trial"
+            ? 3
+            : periodEndsAt
+              ? 4
+              : 5;
+
+    return {
+      company_id: r.id,
+      name: r.name,
+      industry: r.industry || "general",
+      ruc: r.ruc || "",
+      phone: r.phone || "",
+      owner_name: owner?.name || "",
+      owner_email: owner?.email || r.contact_email || "",
+      plan_id: planId,
+      plan_name: plan.name,
+      plan_status: effectiveStatus,
+      billing_cycle: r.billing_cycle || "monthly",
+      total_monthly_cents: totalMonthlyCents,
+      trial_ends_at: trialEndsAt,
+      current_period_ends_at: periodEndsAt,
+      due_days: dueDays,
+      is_due_soon: isDueSoon,
+      addons: {
+        whatsapp_ai: addonWa,
+        extra_locations: addonLocs,
+        extra_companies: addonCos,
+      },
+      product_count: Number(r.product_count || 0),
+      location_count: Number(r.location_count || 0),
+      notes: r.notes || "",
+      urgency_rank: urgencyRank,
+    };
+  });
+
+  companies.sort((a, b) => a.urgency_rank - b.urgency_rank || (a.due_days ?? 999) - (b.due_days ?? 999));
+
+  return {
+    generated_at: now,
+    mrr_cents: mrrCents,
+    counts: {
+      total: companies.length,
+      active: activeCount,
+      trial: trialCount,
+      expiring_soon: expiringSoonCount,
+      expired: expiredCount,
+      pending_appointments: Number(apptRow?.n || 0),
+    },
+    companies,
   };
 }

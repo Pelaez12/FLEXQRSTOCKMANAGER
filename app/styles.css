@@ -8680,3 +8680,42 @@ dialog:has(.video-tutorial-dialog) {
   font-weight: 700;
 }
 .vp-android-btn:hover { background: #0c633d !important; }
+
+.nav-badge.is-alert {
+  background: #d92d20;
+  color: #ffffff;
+}
+.saas-master-panel {
+  border: 1.5px solid #0a6d62;
+  background: #f9fcfa;
+}
+.saas-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.saas-kpi-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #d5e5de;
+  background: #ffffff;
+}
+.saas-kpi-card span {
+  display: block;
+  font-size: 11.5px;
+  color: #52675f;
+}
+.saas-kpi-card strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 18px;
+  color: #0a6d62;
+}
+.saas-kpi-card strong.text-warn {
+  color: #c2410c;
+}
+@media (max-width: 780px) {
+  .saas-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

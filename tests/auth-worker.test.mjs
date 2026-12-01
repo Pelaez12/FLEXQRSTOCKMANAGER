@@ -2146,3 +2146,54 @@ test("P0-2 y P1-2: series SUNAT (B001/F001), tax_documents y textos están aisla
     f.db.close();
   }
 });
+
+test("Panel Maestro SaaS: MRR, vencimiento paid_days=30, respaldo D1 sanitizado y RBAC estricto SuperAdmin", async () => {
+  const f = fixture();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = googleFetch;
+  try {
+    const superAdmin = await loginSession(f, "owner");
+    const cashier = await loginSession(f, "cashier");
+    const normalOwner = await onboardGoogleUser(f, "cliente.saas@gmail.com", "google-saas-sub", "Tienda SaaS");
+
+    // 1. RBAC estricto: cajero y propietario común reciben 403 en /api/admin/*
+    assert.equal((await call(f, "/api/admin/saas-overview", cashier)).status, 403);
+    assert.equal((await call(f, "/api/admin/saas-overview", normalOwner)).status, 403);
+    assert.equal((await call(f, "/api/admin/backup", normalOwner)).status, 403);
+
+    // 2. Activar 30 días pagados en cliente.saas -> fija current_period_ends_at ~30d adelante
+    const nowSec = epoch();
+    const actRes = await call(f, "/api/subscription/admin", superAdmin, {
+      company_id: normalOwner.companyId,
+      plan_id: "omnicanal",
+      plan_status: "active",
+      paid_days: 30,
+      notes: "Pago Yape mes 1",
+    });
+    assert.equal(actRes.status, 200);
+    const actData = await actRes.json();
+    assert.ok(actData.subscription.current_period_ends_at >= nowSec + 29 * 86400);
+    assert.equal(actData.subscription.billing_remaining_days >= 29, true);
+
+    // 3. SuperAdmin ve MRR acumulado (>= S/ 339.80 = Xiliana S/ 169.90 + Cliente SaaS S/ 169.90)
+    const ovRes = await call(f, "/api/admin/saas-overview", superAdmin);
+    assert.equal(ovRes.status, 200);
+    const ov = await ovRes.json();
+    assert.ok(ov.mrr_cents >= 33980);
+    assert.ok(ov.counts.active >= 2);
+    assert.ok(ov.companies.some((c) => c.company_id === normalOwner.companyId && c.notes === "Pago Yape mes 1"));
+
+    // 4. Backup D1 incluye tablas de negocio y excluye secretos/sesiones
+    const bkpRes = await call(f, "/api/admin/backup", superAdmin);
+    assert.equal(bkpRes.status, 200);
+    assert.match(bkpRes.headers.get("Content-Disposition") || "", /flexqr-backup-\d{4}-\d{2}-\d{2}\.json/);
+    const bkp = await bkpRes.json();
+    assert.ok(Array.isArray(bkp.tables.companies) && bkp.tables.companies.length >= 2);
+    assert.equal(bkp.tables.integration_secrets, undefined);
+    assert.equal(bkp.tables.auth_sessions, undefined);
+    assert.equal("google_sub" in (bkp.tables.users[0] || {}), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    f.db.close();
+  }
+});

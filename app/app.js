@@ -1714,6 +1714,9 @@ const state = {
   selectedVerifiedPayment: null,
   appointments: [],
   appointmentsLoaded: false,
+  pendingAppointmentsCount: 0,
+  saasOverview: null,
+  saasOverviewLoaded: false,
   subscription: null,
   planCatalog: null,
   customers: [],
@@ -1963,6 +1966,7 @@ function subscriptionPlansModal(opts = {}) {
   const superAdminForm = state.user?.is_super_admin
     ? `<div class="card" style="margin-top:14px;padding:12px;border:1.5px solid #0a6d62;">
         <strong>Control Maestro de Suscripción (Soporte FLEXQR Irrevocable)</strong>
+        ${sub.current_period_ends_at ? `<div class="subtle" style="margin-top:4px;font-size:12px;">Próximo cobro registrado: <strong>${date(sub.current_period_ends_at)}</strong> (${Number(sub.billing_remaining_days || 0)} días restantes)</div>` : ""}
         <div class="form-grid" style="margin-top:8px;">
           <label class="field"><span>Plan activo</span>
             <select id="adm-plan-id">
@@ -1981,6 +1985,15 @@ function subscriptionPlansModal(opts = {}) {
           <label class="field"><span>Sedes extra (+S/ 59.90 c/u)</span><input type="number" id="adm-addon-locs" min="0" max="20" value="${Number(sub.addons?.extra_locations || 0)}"></label>
           <label class="field"><span>Empresas extra (+S/ 79.90 c/u)</span><input type="number" id="adm-addon-cos" min="0" max="20" value="${Number(sub.addons?.extra_companies || 0)}"></label>
           <label class="field"><span>Extender días de prueba (si es trial)</span><input type="number" id="adm-extend-days" min="0" max="60" value="0"></label>
+          <label class="field"><span>Registrar pago (+días de vigencia)</span>
+            <select id="adm-paid-days">
+              <option value="0">Mantener vencimiento actual</option>
+              <option value="30">+30 días (1 mes pagado)</option>
+              <option value="90">+90 días (trimestre)</option>
+              <option value="365">+365 días (1 año pagado)</option>
+            </select>
+          </label>
+          <label class="field"><span>Nota de cobro / operación</span><input type="text" id="adm-sub-notes" maxlength="200" value="${esc(sub.notes || "")}" placeholder="Ej. Pagó Yape S/ 169.90 · 30 Nov"></label>
         </div>
         <button type="button" class="button small primary" id="btn-adm-save-sub" style="margin-top:10px;">Aplicar plan / desbloquear candados ahora</button>
       </div>`
@@ -2036,8 +2049,11 @@ function subscriptionPlansModal(opts = {}) {
         addon_extra_locations: Number($("#adm-addon-locs").value || 0),
         addon_extra_companies: Number($("#adm-addon-cos").value || 0),
         extend_trial_days: Number($("#adm-extend-days").value || 0),
+        paid_days: Number($("#adm-paid-days")?.value || 0),
+        notes: $("#adm-sub-notes")?.value.trim() || "",
       });
       toast(res.message || "Plan actualizado");
+      state.saasOverviewLoaded = false;
       closeModal(true);
       await load();
       shell();
@@ -2336,7 +2352,10 @@ function shell() {
             const lockedTag = id === "whatsapp_ai" && !hasPlanFeature("whatsapp_ai")
               ? `<span class="nav-lock-pill">${icon("lock", 11)} +S/ 99.90</span>`
               : "";
-            return `<button class="nav-item ${state.route === id ? "active" : ""}" data-nav="${id}">${icon(ic)}${name}${id === "companies" && state.companies?.length ? `<span class="nav-badge">${state.companies.length}</span>` : ""}${lockedTag}</button>`;
+            const apptBadge = id === "appointments" && state.user?.is_super_admin && Number(state.pendingAppointmentsCount || 0) > 0
+              ? `<span class="nav-badge is-alert">${state.pendingAppointmentsCount}</span>`
+              : "";
+            return `<button class="nav-item ${state.route === id ? "active" : ""}" data-nav="${id}">${icon(ic)}${name}${id === "companies" && state.companies?.length ? `<span class="nav-badge">${state.companies.length}</span>` : ""}${apptBadge}${lockedTag}</button>`;
           })
           .join("")}
         </nav>
@@ -2491,6 +2510,9 @@ function nav(route) {
   window.scrollTo({ top: 0, behavior: "instant" });
   if (route === "appointments" && state.remote) {
     loadAppointments();
+  }
+  if (route === "companies" && state.remote && state.user?.is_super_admin && !state.saasOverviewLoaded) {
+    loadSaasOverview();
   }
   if (
     route === "sales" &&
@@ -5537,6 +5559,21 @@ async function loadAppointments() {
     const res = await api("appointments");
     state.appointments = Array.isArray(res?.appointments) ? res.appointments : [];
     state.appointmentsLoaded = true;
+    state.pendingAppointmentsCount = state.appointments.filter((a) => (a.status || "pending") === "pending").length;
+    const navAppt = document.querySelector('.nav-item[data-nav="appointments"]');
+    if (navAppt) {
+      let badge = navAppt.querySelector(".nav-badge");
+      if (state.user?.is_super_admin && state.pendingAppointmentsCount > 0) {
+        if (!badge) {
+          badge = document.createElement("span");
+          badge.className = "nav-badge is-alert";
+          navAppt.appendChild(badge);
+        }
+        badge.textContent = String(state.pendingAppointmentsCount);
+      } else if (badge) {
+        badge.remove();
+      }
+    }
     if (state.route === "appointments") renderContent(true);
   } catch (err) {
     toast(err.message);
@@ -5747,6 +5784,10 @@ async function switchCompanyById(companyId, launchOnboarding = false) {
   state.user = sess.user || state.user;
   state.company = sess.company || res.company || state.company;
   state.companies = sess.companies || state.companies;
+  if (typeof sess.pending_appointments_count === "number") {
+    state.pendingAppointmentsCount = sess.pending_appointments_count;
+  }
+  state.saasOverviewLoaded = false;
   await load();
   if (launchOnboarding) {
     state.route = "onboarding";
@@ -5786,6 +5827,103 @@ function whatsappAiView() {
   );
 }
 
+async function loadSaasOverview() {
+  if (!state.remote || !state.user?.is_super_admin) return;
+  try {
+    const res = await api("admin/saas-overview");
+    state.saasOverview = res;
+    state.saasOverviewLoaded = true;
+    if (typeof res?.counts?.pending_appointments === "number") {
+      state.pendingAppointmentsCount = res.counts.pending_appointments;
+    }
+    if (state.route === "companies") renderContent(true);
+  } catch (err) {
+    toast(err.message);
+  }
+}
+function formatBillingDueBadge(c) {
+  if (c.plan_status === "expired" || c.plan_status === "suspended") {
+    return `<span class="badge red">Vencido · Cobrar</span>`;
+  }
+  if (c.due_days === null || c.due_days === undefined) {
+    return `<span class="badge gray">Sin fecha fija</span>`;
+  }
+  if (c.due_days < 0) {
+    return `<span class="badge red">Vencido hace ${Math.abs(c.due_days)}d</span>`;
+  }
+  if (c.due_days === 0) {
+    return `<span class="badge orange">Vence hoy</span>`;
+  }
+  const cls = c.is_due_soon ? "orange" : "stock-green";
+  return `<span class="badge ${cls}">${c.plan_status === "trial" ? "Prueba" : "Vence"} en ${c.due_days}d</span>`;
+}
+function superAdminSaasSectionHtml() {
+  if (!state.user?.is_super_admin) return "";
+  const ov = state.saasOverview;
+  if (!ov) {
+    return `<section class="card saas-master-panel" style="margin-bottom:16px;"><div class="toolbar"><strong>Panel Maestro SaaS · Cobros, MRR y Respaldos</strong><button type="button" class="button small" data-action="admin-refresh-saas">Cargar resumen MRR</button></div><p class="subtle" style="margin:0;">Cargando suscripciones y vencimientos de clientes…</p></section>`;
+  }
+  const counts = ov.counts || {};
+  return `<section class="card saas-master-panel" style="margin-bottom:18px;">
+    <div class="toolbar" style="margin-bottom:12px;">
+      <div>
+        <strong>Panel Maestro SaaS · Cobros, MRR y Respaldos (Solo Soporte FLEXQR)</strong>
+        <div class="date-small">Control mensual de clientes activos, pruebas de 3 días, vencimientos y respaldo completo en D1/R2.</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="button small" data-action="admin-refresh-saas">Actualizar cobros</button>
+        <button type="button" class="button small primary" data-action="admin-download-backup">${icon("down", 14)} Respaldo D1 (JSON)</button>
+      </div>
+    </div>
+    <div class="saas-kpi-strip">
+      <div class="saas-kpi-card"><span>MRR Activo Mensual</span><strong>${cash(ov.mrr_cents || 0)}</strong></div>
+      <div class="saas-kpi-card"><span>Empresas Activas</span><strong>${Number(counts.active || 0)}</strong></div>
+      <div class="saas-kpi-card"><span>Pruebas 3 Días</span><strong>${Number(counts.trial || 0)}</strong></div>
+      <div class="saas-kpi-card"><span>Por Vencer / Vencidas</span><strong class="${Number(counts.expiring_soon || 0) + Number(counts.expired || 0) > 0 ? "text-warn" : ""}">${Number(counts.expiring_soon || 0) + Number(counts.expired || 0)}</strong></div>
+    </div>
+    <div class="table-wrap" style="margin-top:12px;">
+      <table>
+        <thead>
+          <tr><th>Empresa y Propietario</th><th>Plan y Add-ons</th><th>Estado / Vencimiento</th><th>Mensualidad</th><th>Acciones de Cobro</th></tr>
+        </thead>
+        <tbody>
+          ${(ov.companies || [])
+            .map((c) => {
+              const waDigits = String(c.phone || "").replace(/\D/g, "");
+              const waHref = waDigits
+                ? `https://wa.me/${waDigits.startsWith("51") ? waDigits : "51" + waDigits}?text=${encodeURIComponent(`Hola ${c.owner_name || ""}, te saluda Fabrizzio de FLEXQR. Te recordamos la renovación de tu plan ${c.plan_name} (${cash(c.total_monthly_cents)}/mes) para "${c.name}".`)}`
+                : "";
+              const addonBadges = [
+                c.addons?.whatsapp_ai ? "+Bot WA" : "",
+                c.addons?.extra_locations ? `+${c.addons.extra_locations} Sede` : "",
+                c.addons?.extra_companies ? `+${c.addons.extra_companies} Emp` : "",
+              ].filter(Boolean).join(" · ");
+              const statusBadge =
+                c.plan_status === "active"
+                  ? '<span class="badge stock-green">Activo</span>'
+                  : c.plan_status === "trial"
+                    ? '<span class="badge blue">Prueba 3d</span>'
+                    : '<span class="badge red">Vencido</span>';
+              return `<tr>
+                <td><strong>${esc(c.name)}</strong><div class="date-small">${esc(c.owner_email || "Sin correo")} · ${Number(c.product_count || 0)} prod · ${Number(c.location_count || 1)} sedes</div>${c.phone ? `<div class="date-small">Tel: ${esc(c.phone)}</div>` : ""}</td>
+                <td><strong>${esc(c.plan_name)}</strong>${addonBadges ? `<div class="date-small">${esc(addonBadges)}</div>` : ""}${c.notes ? `<div class="date-small">${esc(c.notes)}</div>` : ""}</td>
+                <td><div style="display:flex;gap:5px;flex-wrap:wrap;">${statusBadge}${formatBillingDueBadge(c)}</div></td>
+                <td><strong>${cash(c.total_monthly_cents || 0)}</strong><div class="date-small">/mes</div></td>
+                <td>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="button small primary" data-saas-paid30="${esc(c.company_id)}">+30d Pagado</button>
+                    ${waHref ? `<a class="button small" href="${esc(waHref)}" target="_blank" rel="noopener noreferrer">Cobrar WA</a>` : ""}
+                    <button type="button" class="button small" data-company-switch="${esc(c.company_id)}">Entrar</button>
+                  </div>
+                </td>
+              </tr>`;
+            })
+            .join("")}
+        </tbody>
+      </table>
+    </div>
+  </section>`;
+}
 function companiesView() {
   const list = state.companies?.length ? state.companies : [state.company];
   const isOwner = state.user?.role === "owner";
@@ -5798,6 +5936,7 @@ function companiesView() {
         ? `${isOwner ? btn("Asistente paso a paso", "open-onboarding", "", "spark") + " " : ""}${canCreateCompany ? btn("Nueva empresa", "company-new", "primary", "plus") : `<button type="button" class="button is-locked-btn" data-locked-feature="extra_companies">${icon("lock", 14)} Nueva empresa (+S/ 79.90)</button>`}`
         : "",
     ) +
+    superAdminSaasSectionHtml() +
     `<div class="company-grid">
       ${list
         .map((c) => {
@@ -5934,6 +6073,7 @@ function companyModal(companyId = null) {
         state.user = sess.user || state.user;
         state.company = sess.company || res.company;
         state.companies = sess.companies || state.companies;
+        state.saasOverviewLoaded = false;
         await load();
         if (v.open_wizard === "on") {
           state.route = "onboarding";
@@ -14067,6 +14207,54 @@ document.addEventListener("click", async (e) => {
       subscriptionPlansModal();
       return;
     }
+    if (action === "admin-refresh-saas") {
+      await loadSaasOverview();
+      toast("Cobros SaaS actualizados");
+      return;
+    }
+    if (action === "admin-download-backup") {
+      el.disabled = true;
+      try {
+        const res = await fetch("/api/admin/backup?save=1");
+        if (!res.ok) throw Error("No se pudo generar el respaldo D1.");
+        const blob = await res.blob();
+        const urlObj = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = urlObj;
+        a.download = `flexqr-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(urlObj), 4000);
+        toast("Respaldo D1 descargado y guardado en R2");
+      } finally {
+        if (el.isConnected) el.disabled = false;
+      }
+      return;
+    }
+    if (el.dataset.saasPaid30) {
+      const targetCid = el.dataset.saasPaid30;
+      const row = (state.saasOverview?.companies || []).find((x) => x.company_id === targetCid);
+      if (!row) return;
+      el.disabled = true;
+      try {
+        const upd = await api("subscription/admin", {
+          company_id: targetCid,
+          plan_id: row.plan_id || "emprendedor",
+          plan_status: "active",
+          addon_whatsapp_ai: Boolean(row.addons?.whatsapp_ai),
+          addon_extra_locations: Number(row.addons?.extra_locations || 0),
+          addon_extra_companies: Number(row.addons?.extra_companies || 0),
+          paid_days: 30,
+          notes: row.notes || "Renovado +30 días desde Panel Maestro",
+        });
+        toast(upd.message || "+30 días aplicados");
+        await loadSaasOverview();
+      } finally {
+        if (el.isConnected) el.disabled = false;
+      }
+      return;
+    }
     if (el.dataset.lockedFeature) {
       lockedFeatureModal(el.dataset.lockedFeature);
       return;
@@ -15475,6 +15663,9 @@ try {
   state.user = session.user || state.user;
   if (session.company) state.company = session.company;
   if (Array.isArray(session.companies)) state.companies = session.companies;
+  if (typeof session.pending_appointments_count === "number") {
+    state.pendingAppointmentsCount = session.pending_appointments_count;
+  }
   if (state.remote) {
     state.mode = "real";
     state.route =

@@ -5,6 +5,7 @@ import {
   CURRENT_RELEASE_DATE,
   buildUpdatesJsonLd,
 } from "./updates_data.mjs";
+import { PLAN_CATALOG, ADDON_CATALOG } from "./plans.mjs";
 
 export const escape = (v) =>
   String(v ?? "").replace(
@@ -554,10 +555,12 @@ function buildHomeJsonLd(origin) {
           "Aplicativo móvil PWA instalable en Android y iPhone",
         ],
         offers: {
-          "@type": "Offer",
-          price: "0",
+          "@type": "AggregateOffer",
+          lowPrice: "69.90",
+          highPrice: "269.90",
           priceCurrency: "PEN",
-          description: "Prueba guiada gratuita paso a paso con tu cuenta Gmail",
+          offerCount: "4",
+          description: "3 días de prueba gratuita; planes mensuales desde S/ 69.90 hasta S/ 269.90",
         },
       },
       {
@@ -878,6 +881,7 @@ export function page(
             </a>
             <div class="hero-secondary-actions">
               <a class="button primary" href="#demo"><span>Probar demo idéntico al real</span>${uiIcon("arrowDown", 15)}</a>
+              <a class="button" href="#planes"><span>Ver planes y precios</span></a>
               <button type="button" class="button" data-open-business-modal="1">${uiIcon("spark", 15)}<span>Hablemos de Negocios</span></button>
               <a class="button" href="#conoce-el-sistema"><span>Ver fotos del sistema</span>${uiIcon("zoom", 15)}</a>
             </div>
@@ -979,6 +983,89 @@ export function page(
           <p id="lb-desc" class="shot-lightbox-desc"></p>
         </div>
       </div>
+
+      <section class="pricing-section" id="planes">
+        <div class="wrap">
+          <div class="section-heading-wide">
+            <div>
+              <span class="eyebrow-tag">PLANES TRANSPARENTES EN SOLES (PEN) · 3 DÍAS GRATIS</span>
+              <h2>Empieza gratis por 3 días y elige tu mensualidad solo cuando quieras activar todo.</h2>
+              <p>Cargas tu negocio con tu Gmail sin tarjeta previa. Los módulos avanzados muestran exactamente qué plan los desbloquea (como el Plan Omnicanal activo en <strong>Xiliana Boutique</strong>).</p>
+            </div>
+            <a class="button primary small" href="/citas"><span>Cotizar mi negocio en /citas</span>${uiIcon("arrowRight", 14)}</a>
+          </div>
+
+          <div class="pricing-grid">
+            ${Object.values(PLAN_CATALOG)
+              .map((pl) => {
+                const featMap = {
+                  emprendedor: [
+                    "1 sede activa · hasta 2 usuarios",
+                    "POS rápido, etiquetas QR y Caja Ciega",
+                    "Hasta 300 comprobantes SUNAT/mes",
+                  ],
+                  negocio: [
+                    "1 sede · usuarios ilimitados",
+                    "APK Yape/Plin con Voz Anti-Estafas",
+                    "Arqueo Z, Separados QR, Compras y Kárdex 13.1",
+                  ],
+                  omnicanal: [
+                    "Hasta 2 sedes sincronizadas",
+                    "Catálogo Web en vivo tipo Xiliana Boutique",
+                    "Colores, tallas, ofertas y pedidos WhatsApp",
+                  ],
+                  multisede: [
+                    "Hasta 3 sedes incluidas en tiempo real",
+                    "Geocerca GPS automática en Yape/Plin",
+                    "Soporte prioritario y gestión Multi-Sede",
+                  ],
+                };
+                const featured = pl.id === "omnicanal";
+                const pen = (cents) => (Number(cents || 0) / 100).toFixed(2);
+                const intPen = (cents) => Math.round(Number(cents || 0) / 100).toLocaleString("en-US");
+                const items = featMap[pl.id] || [pl.tagline];
+                return `<article class="price-card${featured ? " is-featured" : ""}">
+                  ${featured ? '<span class="price-badge">Más elegido · Caso Xiliana</span>' : ""}
+                  <h3>${escape(pl.name)}</h3>
+                  <div class="price-amount">S/ ${pen(pl.monthly_cents)} <small>/mes</small></div>
+                  <div class="price-meta">Implementación única: S/ ${intPen(pl.setup_cents)} · Anual: S/ ${intPen(pl.annual_cents)} (2 meses gratis)</div>
+                  <p class="price-desc">${escape(pl.tagline)}</p>
+                  <ul class="price-features">${items.map((it) => `<li>${uiIcon("check", 14)}<span>${escape(it)}</span></li>`).join("")}</ul>
+                  <div class="price-actions">
+                    <a class="button ${featured ? "accent" : "primary"} small" href="/login?modo=registro">${uiIcon("rocket", 14)}<span>Probar 3 días gratis</span></a>
+                    <a class="button small" href="/citas?plan=${escape(pl.id)}">Cotizar / Agendar</a>
+                  </div>
+                </article>`;
+              })
+              .join("")}
+          </div>
+
+          <div class="pricing-addons-wrap">
+            <strong>Complementos opcionales (Add-ons) para personalizar cualquier plan:</strong>
+            <div class="pricing-addons-grid">
+              ${Object.values(ADDON_CATALOG)
+                .map(
+                  (ad) => `<div class="pricing-addon-card">
+                    <div>
+                      <strong>${escape(ad.name)}</strong>
+                      <small>${escape(ad.description)}</small>
+                    </div>
+                    <span class="price-addon-tag">+ S/ ${(Number(ad.monthly_cents || 0) / 100).toFixed(2)}/mes</span>
+                  </div>`,
+                )
+                .join("")}
+            </div>
+          </div>
+
+          <div class="pricing-enterprise-bar">
+            <div>
+              <strong>¿Buscas compra definitiva con licencia propia o servidor exclusivo?</strong>
+              <small>También implementamos licencias corporativas llave en mano con marca propia y código fuente bajo cotización.</small>
+            </div>
+            <a class="button small" href="/citas?notas=Cotizacion%20licencia%20propia%20o%20compra%20definitiva">Solicitar cotización corporativa →</a>
+          </div>
+        </div>
+      </section>
 
       <section class="steps-section" id="paso-a-paso">
         <div class="wrap">

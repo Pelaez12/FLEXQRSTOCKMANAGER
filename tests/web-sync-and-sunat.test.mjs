@@ -3090,6 +3090,7 @@ test("Página pública /citas (estilo Calendly + Google Ads) y POST /api/public/
     assert.match(html, /id="gads-cards"/);
     assert.match(html, /id="cal-days"/);
     assert.match(html, /id="budget-slider"/);
+    assert.match(html, /id="sum-setup"/);
     assert.match(html, /\/citas\.js/);
 
     const jsRes = await worker.fetch(new Request(`${origin}/citas.js`), f.env, { waitUntil() {} });
@@ -3119,6 +3120,27 @@ test("Página pública /citas (estilo Calendly + Google Ads) y POST /api/public/
     assert.equal(data.ok, true);
     assert.match(data.appointment.code, /^CITA-\d{4}$/);
     assert.equal(data.appointment.budget_pen, 650);
+
+    const empRes = await worker.fetch(
+      new Request(`${origin}/api/public/appointments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.201" },
+        body: JSON.stringify({
+          contact_name: "Mateo Ruiz",
+          whatsapp: "988776655",
+          business_name: "Bodega Mateo",
+          appointment_date: "2026-12-04",
+          appointment_time: "11:00",
+          budget_pen: 70,
+          budget_tier: "emprendedor",
+        }),
+      }),
+      f.env,
+      { waitUntil() {} },
+    );
+    assert.equal(empRes.status, 200);
+    const empData = await empRes.json();
+    assert.equal(empData.appointment.budget_pen, 70);
   } finally {
     f.db.close();
   }

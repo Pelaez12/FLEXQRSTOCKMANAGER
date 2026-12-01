@@ -31,13 +31,16 @@
     return `${d} de ${MONTHS_ES[m - 1]} ${y}`;
   }
 
-  const PLAN_DEFAULT_AMOUNTS = {
-    emprendedor: 70,
-    negocio: 120,
-    omnicanal: 170,
-    multisede: 270,
+  const PLAN_META = {
+    emprendedor: { monthly: 69.9, setup: 190, label: "Emprendedor QR" },
+    negocio: { monthly: 119.9, setup: 350, label: "Negocio Anti-Estafas" },
+    omnicanal: { monthly: 169.9, setup: 650, label: "Omnicanal + Catálogo Web" },
+    multisede: { monthly: 269.9, setup: 1400, label: "Multi-Sede Pro + GPS" },
   };
-  const initPlan = PLAN_DEFAULT_AMOUNTS[params.get("plan")] ? params.get("plan") : "omnicanal";
+  const rawPlanParam = params.get("plan");
+  const initPlan = PLAN_META[rawPlanParam] ? rawPlanParam : "omnicanal";
+  const parsedPresupuesto = Number(params.get("presupuesto"));
+  const hasCustomParam = Number.isFinite(parsedPresupuesto) && parsedPresupuesto >= 69;
   const initDate = firstAvailableDate();
   const state = {
     viewYear: initDate.getFullYear(),
@@ -45,7 +48,8 @@
     date: /^\d{4}-\d{2}-\d{2}$/.test(params.get("fecha") || "") ? params.get("fecha") : isoDate(initDate),
     time: TIME_SLOTS.includes(params.get("hora") || "") ? params.get("hora") : "10:00",
     modality: params.get("modalidad") === "Presencial (Lima)" ? "Presencial (Lima)" : "Remota (Meet / Zoom)",
-    budget: Math.max(69, Math.min(20000, Number(params.get("presupuesto")) || PLAN_DEFAULT_AMOUNTS[initPlan] || 170)),
+    budget: hasCustomParam ? Math.min(20000, Math.round(parsedPresupuesto)) : Math.round(PLAN_META[initPlan].monthly),
+    customBudget: hasCustomParam,
     tier: initPlan,
     catalog: params.get("catalogo") || "Sí, quiero catálogo web tipo Xiliana Boutique",
     addons: [],
@@ -66,22 +70,44 @@
     if (opt) $("#f-industry").value = opt.value;
   }
 
-  function syncBudgetUI() {
-    const b = state.budget;
-    if ($("#budget-slider")) $("#budget-slider").value = String(Math.min(3500, Math.max(150, b)));
-    if ($("#budget-input")) $("#budget-input").value = String(b);
-    if ($("#sum-budget")) $("#sum-budget").textContent = `S/ ${b.toLocaleString("es-PE")}`;
+  function getPlanMeta(tier) {
+    return PLAN_META[tier] || PLAN_META.omnicanal;
+  }
 
-    if (b < 100) state.tier = "emprendedor";
-    else if (b < 150) state.tier = "negocio";
-    else if (b < 240) state.tier = "omnicanal";
-    else state.tier = "multisede";
+  function getSelectedMonthlyTotal() {
+    if (state.customBudget) return Number(state.budget || 170);
+    const meta = getPlanMeta(state.tier);
+    const addonsSum = state.addons.reduce((s, a) => s + Number(a.monthly || 0), 0);
+    return Number((meta.monthly + addonsSum).toFixed(2));
+  }
+
+  function syncBudgetUI() {
+    const monthlyTotal = getSelectedMonthlyTotal();
+    state.budget = Math.round(monthlyTotal);
+    const b = state.budget;
+    if (state.customBudget) {
+      if (b < 100) state.tier = "emprendedor";
+      else if (b < 150) state.tier = "negocio";
+      else if (b < 240) state.tier = "omnicanal";
+      else state.tier = "multisede";
+    }
+    const meta = getPlanMeta(state.tier);
+    if ($("#budget-slider")) $("#budget-slider").value = String(Math.min(600, Math.max(69, b)));
+    if ($("#budget-input")) $("#budget-input").value = String(b);
+    if ($("#sum-budget")) {
+      $("#sum-budget").textContent = state.customBudget
+        ? `S/ ${b.toLocaleString("es-PE")}/mes`
+        : `S/ ${monthlyTotal.toFixed(2)}/mes`;
+    }
+    if ($("#sum-setup")) {
+      $("#sum-setup").textContent = `S/ ${meta.setup.toLocaleString("es-PE")} (pago único)`;
+    }
 
     $$("#gads-cards .gads-card").forEach((c) => {
       c.classList.toggle("is-selected", c.dataset.tier === state.tier);
     });
 
-    const pct = Math.max(12, Math.min(100, Math.round(((b - 69) / (1500 - 69)) * 100)));
+    const pct = Math.max(12, Math.min(100, Math.round(((b - 69) / (600 - 69)) * 100)));
     if ($("#budget-meter")) $("#budget-meter").style.width = `${pct}%`;
 
     const features = [
@@ -208,7 +234,7 @@
 
   $$("#gads-cards .gads-card").forEach((card) => {
     card.addEventListener("click", () => {
-      state.budget = Math.round(Number(card.dataset.amount || 170));
+      state.customBudget = false;
       state.tier = card.dataset.tier || "omnicanal";
       syncBudgetUI();
     });
@@ -217,20 +243,26 @@
   $$("#citas-addons-row .choice-chip").forEach((btn) => {
     btn.addEventListener("click", () => {
       const lbl = btn.dataset.addon;
+      const monthly = Number(btn.dataset.addonMonthly || 0);
       if (!lbl) return;
-      if (state.addons.includes(lbl)) state.addons = state.addons.filter((x) => x !== lbl);
-      else state.addons.push(lbl);
-      btn.classList.toggle("is-picked", state.addons.includes(lbl));
+      const exists = state.addons.some((x) => x.label === lbl);
+      if (exists) state.addons = state.addons.filter((x) => x.label !== lbl);
+      else state.addons.push({ label: lbl, monthly });
+      btn.classList.toggle("is-picked", !exists);
+      state.customBudget = false;
+      syncBudgetUI();
     });
   });
 
   $("#budget-slider")?.addEventListener("input", (ev) => {
-    state.budget = Number(ev.target.value || 650);
+    state.customBudget = true;
+    state.budget = Number(ev.target.value || 170);
     syncBudgetUI();
   });
   $("#budget-input")?.addEventListener("input", (ev) => {
     const v = Number(ev.target.value);
-    if (Number.isFinite(v) && v >= 150) {
+    if (Number.isFinite(v) && v >= 69) {
+      state.customBudget = true;
       state.budget = Math.min(20000, Math.round(v));
       syncBudgetUI();
     }
@@ -269,10 +301,11 @@
     const fmt = (dt) =>
       dt.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
     const title = `Cita FLEXQR · ${a.business_name || a.contact_name} (${a.code})`;
+    const meta = getPlanMeta(a.budget_tier || state.tier);
     const details = [
       `Código de cita: ${a.code}`,
       `Modalidad: ${a.modality}`,
-      `Presupuesto estimado: S/ ${a.budget_pen}`,
+      `Plan / Mensualidad estimada: ${meta.label} · S/ ${a.budget_pen}/mes (Impl. única S/ ${meta.setup})`,
       `Catálogo Web: ${a.wants_web_catalog}`,
       `WhatsApp contacto: ${a.whatsapp}`,
       a.notes ? `Notas: ${a.notes}` : "",
@@ -281,13 +314,14 @@
   }
 
   function buildWhatsAppText(a) {
+    const meta = getPlanMeta(a.budget_tier || state.tier);
     return [
       `Hola Fabrizzio, acabo de agendar mi cita en FLEXQR (${a.code}):`,
       `- Nombre: ${a.contact_name}`,
       a.business_name ? `- Negocio: ${a.business_name} (${a.industry})` : `- Rubro: ${a.industry}`,
       `- Fecha y hora: ${formatPrettyDate(a.appointment_date)} a las ${a.appointment_time} (hora Perú)`,
       `- Modalidad: ${a.modality}`,
-      `- Presupuesto aproximado: S/ ${a.budget_pen}`,
+      `- Plan elegido: ${meta.label} (S/ ${a.budget_pen}/mes + Implementación S/ ${meta.setup})`,
       `- Catálogo Web: ${a.wants_web_catalog}`,
       a.notes ? `- Comentario: ${a.notes}` : "",
     ].filter(Boolean).join("\n");
@@ -297,6 +331,8 @@
     ev.preventDefault();
     const statusEl = $("#citas-status");
     const btn = $("#btn-submit-cita");
+    const addonLabels = state.addons.map((a) => a.label);
+    const meta = getPlanMeta(state.tier);
     const payload = {
       contact_name: $("#f-name")?.value.trim() || "",
       whatsapp: $("#f-whatsapp")?.value.trim() || "",
@@ -308,7 +344,11 @@
       budget_pen: state.budget,
       budget_tier: state.tier,
       wants_web_catalog: state.catalog,
-      notes: [$("#f-notes")?.value.trim() || "", state.addons.length ? `Add-ons: ${state.addons.join(", ")}` : ""].filter(Boolean).join(" | "),
+      notes: [
+        `Plan ${meta.label} (Impl. S/ ${meta.setup})`,
+        addonLabels.length ? `Add-ons: ${addonLabels.join(", ")}` : "",
+        $("#f-notes")?.value.trim() || "",
+      ].filter(Boolean).join(" | "),
       source: params.get("origen") || "citas-web",
     };
 
@@ -331,7 +371,7 @@
       if ($("#conf-code")) $("#conf-code").textContent = a.code;
       if ($("#conf-summary")) {
         $("#conf-summary").textContent =
-          `${a.contact_name}, reservaste el ${formatPrettyDate(a.appointment_date)} a las ${a.appointment_time} (${a.modality}) con presupuesto de S/ ${a.budget_pen}. Toca WhatsApp para enviarnos tu ficha prellenada ahora mismo.`;
+          `${a.contact_name}, reservaste el ${formatPrettyDate(a.appointment_date)} a las ${a.appointment_time} (${a.modality}) — Mensualidad estimada S/ ${a.budget_pen}/mes (Impl. S/ ${meta.setup}). Toca WhatsApp para enviarnos tu ficha prellenada ahora mismo.`;
       }
       if ($("#conf-wa")) $("#conf-wa").href = waUrl;
       if ($("#conf-gcal")) $("#conf-gcal").href = buildGoogleCalendarUrl(a);

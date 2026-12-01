@@ -15,6 +15,7 @@ import {
   safeEqual,
   epoch,
   fail,
+  isSuperAdminUser,
 } from "./auth.mjs";
 import {
   all,
@@ -106,6 +107,7 @@ import {
   ADDON_CATALOG,
   getCompanySubscription,
   updateCompanySubscriptionByAdmin,
+  getSuperAdminSaasOverview,
 } from "./plans.mjs";
 import {
   renderCitasPageHtml,
@@ -113,6 +115,7 @@ import {
   getBookedAppointmentSlots,
   listAppointments,
   updateAppointmentStatus,
+  notifyLeadAlert,
 } from "./citas.mjs";
 import {
   getPaymentPushConfig,
@@ -420,6 +423,92 @@ function purgePublicCatalogCache(env, ctx) {
     cache.delete(new Request(env.APP_ORIGIN + "/public/catalog-availability", { method: "GET" })),
   ]).catch(() => {});
   if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(job);
+}
+
+async function getPendingAppointmentsCount(db) {
+  if (!db) return 0;
+  try {
+    const row = await db
+      .prepare("SELECT COUNT(*) AS n FROM business_appointments WHERE COALESCE(status,'pending')='pending'")
+      .first();
+    return Number(row?.n || 0);
+  } catch {
+    return 0;
+  }
+}
+
+function limaDateIso(ts = epoch()) {
+  return new Date((ts - 18000) * 1000).toISOString().slice(0, 10);
+}
+
+async function buildSanitizedD1Backup(env) {
+  const db = env?.XILIANA_DB;
+  const now = epoch();
+  const safeQueries = [
+    ["companies", "SELECT * FROM companies"],
+    ["company_subscriptions", "SELECT * FROM company_subscriptions"],
+    ["business_appointments", "SELECT * FROM business_appointments"],
+    ["users", "SELECT id,email,name,role,active,created_at FROM users"],
+    ["company_memberships", "SELECT * FROM company_memberships"],
+    ["locations", "SELECT * FROM locations"],
+    ["products", "SELECT * FROM products"],
+    ["items", "SELECT * FROM items"],
+    ["stock_levels", "SELECT * FROM stock_levels"],
+    ["sales", "SELECT * FROM sales"],
+    ["sale_items", "SELECT * FROM sale_items"],
+    ["customers", "SELECT * FROM customers"],
+    ["suppliers", "SELECT * FROM suppliers"],
+    ["layaways", "SELECT * FROM layaways"],
+    ["layaway_payments", "SELECT * FROM layaway_payments"],
+  ];
+  const tables = {};
+  const rowCounts = {};
+  for (const [name, sql] of safeQueries) {
+    if (!db) {
+      tables[name] = [];
+      rowCounts[name] = 0;
+      continue;
+    }
+    const res = await db.prepare(sql).all().catch(() => ({ results: [] }));
+    const rows = Array.isArray(res?.results) ? res.results : [];
+    tables[name] = rows;
+    rowCounts[name] = rows.length;
+  }
+  return {
+    generated_at: now,
+    generated_iso: new Date(now * 1000).toISOString(),
+    database: "xiliana-boutique",
+    row_counts: rowCounts,
+    tables,
+  };
+}
+
+async function backupDatabaseToR2(env) {
+  try {
+    if (!env?.XILIANA_DB || !env?.PRODUCT_MEDIA?.put) return { saved: false };
+    const dayStr = limaDateIso(epoch());
+    const key = `_backups/d1-${dayStr}.json`;
+    const dump = await buildSanitizedD1Backup(env);
+    await env.PRODUCT_MEDIA.put(key, JSON.stringify(dump), {
+      httpMetadata: { contentType: "application/json; charset=utf-8" },
+    });
+    if (typeof env.PRODUCT_MEDIA.list === "function" && typeof env.PRODUCT_MEDIA.delete === "function") {
+      const cutoffDay = limaDateIso(epoch() - 14 * 86400);
+      const listed = await env.PRODUCT_MEDIA.list({ prefix: "_backups/d1-" }).catch(() => null);
+      const staleKeys = (listed?.objects || [])
+        .map((o) => o.key)
+        .filter((k) => {
+          const m = /^_backups\/d1-(\d{4}-\d{2}-\d{2})\.json$/.exec(k || "");
+          return m && m[1] < cutoffDay;
+        });
+      if (staleKeys.length) {
+        await env.PRODUCT_MEDIA.delete(staleKeys).catch(() => {});
+      }
+    }
+    return { saved: true, key };
+  } catch {
+    return { saved: false };
+  }
 }
 
 export default {
@@ -870,6 +959,9 @@ export default {
       if (method === "POST" && path === "/api/public/appointments") {
         const p = await body(request, 16384);
         const res = await handleCreateAppointment(env, p, request);
+        if (res.status === 200 && res.data?.appointment && ctx?.waitUntil) {
+          ctx.waitUntil(notifyLeadAlert(env, "appointment", res.data.appointment));
+        }
         return finalize(response(res.data, res.status));
       }
       if (method === "POST" && path === "/api/webhooks/payment-push") {
@@ -888,6 +980,9 @@ export default {
       }
       if (method === "POST" && path === "/auth/google/callback") {
         const result = await googleLogin(request, env, await body(request));
+        if (result.newTrialLead && ctx?.waitUntil) {
+          ctx.waitUntil(notifyLeadAlert(env, "trial_signup", result.newTrialLead));
+        }
         const r = response(result.data);
         r.headers.append("Set-Cookie", result.cookie);
         r.headers.append("Set-Cookie", setCookie(CHALLENGE_COOKIE, "", 0));
@@ -974,13 +1069,34 @@ export default {
         );
       }
       if (path.startsWith("/api/")) {
-        if (path !== "/api/subscription/admin") {
+        if (!["/api/subscription/admin", "/api/admin/saas-overview", "/api/admin/backup"].includes(path)) {
           requireAccess(user, method, path);
+        } else if (!user) {
+          fail(401, "Inicia sesión para continuar.");
+        } else if (!isSuperAdminUser(user)) {
+          fail(403, "Solo el Soporte Oficial FLEXQR puede acceder a este módulo.");
         }
         const db = env.XILIANA_DB;
         if (method === "GET") {
           const cid = companyOf(user);
           const mc = await hasMultiCompany(db);
+          if (path === "/api/admin/saas-overview") {
+            return finalize(response(await getSuperAdminSaasOverview(env, user)));
+          }
+          if (path === "/api/admin/backup") {
+            const dump = await buildSanitizedD1Backup(env);
+            const dayStr = limaDateIso(epoch());
+            if (url.searchParams.get("save") === "1" && env.PRODUCT_MEDIA?.put) {
+              await env.PRODUCT_MEDIA.put(`_backups/d1-${dayStr}.json`, JSON.stringify(dump), {
+                httpMetadata: { contentType: "application/json; charset=utf-8" },
+              }).catch(() => {});
+            }
+            return finalize(
+              response(dump, 200, "application/json; charset=utf-8", {
+                "Content-Disposition": `attachment; filename="flexqr-backup-${dayStr}.json"`,
+              }),
+            );
+          }
           if (path === "/api/subscription") {
             return finalize(
               response({
@@ -992,6 +1108,7 @@ export default {
           }
           if (path === "/api/session") {
             const companies = await listUserCompanies(env, user);
+            const pendingAppointmentsCount = user.isSuperAdmin && db ? await getPendingAppointmentsCount(db) : 0;
             return response({
               app: "FLEXQR Stock Manager",
               tenant: user.company?.name || "Xiliana Boutique",
@@ -1006,6 +1123,7 @@ export default {
                 role: user.role,
                 is_super_admin: Boolean(user.isSuperAdmin),
               },
+              pending_appointments_count: pendingAppointmentsCount,
               local_only: false,
             });
           }
@@ -1537,6 +1655,7 @@ export default {
           ),
         ]),
         processBackgroundJobs(env, 10),
+        backupDatabaseToR2(env),
       ]),
     );
   },

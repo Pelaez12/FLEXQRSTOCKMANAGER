@@ -505,6 +505,12 @@ export async function googleLogin(request, env, body) {
     return {
       cookie: setCookie(SESSION_COOKIE, token, 43200),
       data: { ok: true, onboarding: true, redirect: "/panel?bienvenida=1&mostrar_citas=1" },
+      newTrialLead: {
+        email: identity.email,
+        name: identity.name,
+        company_name: initialBizName,
+        company_id: newCompanyId,
+      },
     };
   }
 

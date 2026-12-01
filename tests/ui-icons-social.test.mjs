@@ -212,4 +212,16 @@ test("SEO técnico completo: robots.txt, sitemap.xml con imágenes, sitemap.html
     assert.doesNotMatch(body, /xilianaboutique@gmail\.com/, `No debe aparecer correo de cliente en ${legalPath}`);
     assert.doesNotMatch(body, /930527248/, `No debe aparecer teléfono de cliente en ${legalPath}`);
   }
+
+  // Landing pública incluye sección #planes con los 4 planes oficiales, add-ons y JSON-LD AggregateOffer
+  const planesRes = await worker.fetch(new Request(`${origin}/`), env, { waitUntil() {} });
+  assert.equal(planesRes.status, 200);
+  const planesBody = await planesRes.text();
+  assert.match(planesBody, /id="planes"/);
+  assert.match(planesBody, /69\.90/);
+  assert.match(planesBody, /119\.90/);
+  assert.match(planesBody, /169\.90/);
+  assert.match(planesBody, /269\.90/);
+  assert.match(planesBody, /99\.90/);
+  assert.match(planesBody, /"AggregateOffer"/);
 });

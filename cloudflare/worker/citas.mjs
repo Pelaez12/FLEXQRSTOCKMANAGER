@@ -102,7 +102,7 @@ export async function handleCreateAppointment(env, p = {}, request = null) {
   const modality = cleanStr(p.modality || p.modalidad || "Remota (Meet / Zoom)", 60);
   const appointmentDate = cleanStr(p.appointment_date || p.fecha, 20);
   const appointmentTime = cleanStr(p.appointment_time || p.hora, 16);
-  const budgetPen = Math.max(150, Math.min(20000, Math.round(Number(p.budget_pen || p.presupuesto || 650) || 650)));
+  const budgetPen = Math.max(50, Math.min(20000, Math.round(Number(p.budget_pen || p.presupuesto || 170) || 170)));
   const budgetTier = cleanStr(p.budget_tier || "negocio-web", 40);
   const wantsWebCatalog = cleanStr(p.wants_web_catalog || p.catalogo || "Sí, quiero catálogo web tipo Xiliana Boutique", 120);
   const notes = cleanStr(p.notes || p.notas, 500);
@@ -196,6 +196,72 @@ export async function handleCreateAppointment(env, p = {}, request = null) {
       },
     },
   };
+}
+
+export async function notifyLeadAlert(env, eventType, payload = {}) {
+  try {
+    const hasTelegram = Boolean(env?.TELEGRAM_BOT_TOKEN && env?.TELEGRAM_CHAT_ID);
+    const hasWebhook = Boolean(env?.LEAD_ALERT_WEBHOOK_URL);
+    if (!hasTelegram && !hasWebhook) return { sent: false };
+
+    let text = "";
+    if (eventType === "appointment") {
+      const waDigits = cleanStr(payload.whatsapp || "", 32).replace(/\D/g, "");
+      const waUrl = waDigits ? `https://wa.me/${waDigits.startsWith("51") ? waDigits : "51" + waDigits}` : "";
+      text = [
+        `NUEVA CITA FLEXQR (${cleanStr(payload.code || "CITA", 24)})`,
+        `Contacto: ${cleanStr(payload.contact_name || "", 100)}`,
+        `WhatsApp: ${cleanStr(payload.whatsapp || "", 32)}${waUrl ? " -> " + waUrl : ""}`,
+        payload.business_name ? `Negocio: ${cleanStr(payload.business_name, 120)} (${cleanStr(payload.industry || "", 60)})` : `Rubro: ${cleanStr(payload.industry || "", 60)}`,
+        `Fecha y hora (Peru): ${cleanStr(payload.appointment_date || "", 20)} ${cleanStr(payload.appointment_time || "", 16)} (${cleanStr(payload.modality || "", 60)})`,
+        `Presupuesto mensual aprox: S/ ${Number(payload.budget_pen || 170)}/mes (Plan: ${cleanStr(payload.budget_tier || "omnicanal", 40)})`,
+        payload.notes ? `Notas: ${cleanStr(payload.notes, 300)}` : "",
+      ].filter(Boolean).join("\n");
+    } else if (eventType === "trial_signup") {
+      text = [
+        "NUEVA CUENTA DE PRUEBA (3 DIAS) - FLEXQR",
+        `Nombre: ${cleanStr(payload.name || "", 100)}`,
+        `Correo Gmail: ${cleanStr(payload.email || "", 140)}`,
+        `Empresa creada: ${cleanStr(payload.company_name || "", 120)}`,
+        `ID empresa: ${cleanStr(payload.company_id || "", 80)}`,
+      ].join("\n");
+    } else {
+      text = `EVENTO FLEXQR (${cleanStr(eventType, 40)}): ${cleanStr(JSON.stringify(payload), 400)}`;
+    }
+
+    const tasks = [];
+    if (hasTelegram) {
+      tasks.push(
+        fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chat_id: env.TELEGRAM_CHAT_ID,
+            text,
+            disable_web_page_preview: true,
+          }),
+        }).catch(() => null),
+      );
+    }
+    if (hasWebhook) {
+      tasks.push(
+        fetch(env.LEAD_ALERT_WEBHOOK_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            event: eventType,
+            created_at: Math.floor(Date.now() / 1000),
+            text,
+            data: payload,
+          }),
+        }).catch(() => null),
+      );
+    }
+    await Promise.all(tasks);
+    return { sent: true };
+  } catch {
+    return { sent: false };
+  }
 }
 
 export function renderCitasPageHtml(origin = "https://stock.comunidadfortaleza.com") {
@@ -661,7 +727,8 @@ export function renderCitasPageHtml(origin = "https://stock.comunidadfortaleza.c
         <div class="summary-row"><span>Modalidad</span><strong id="sum-modality">Remota (Meet / Zoom)</strong></div>
         <div class="summary-row"><span>Día elegido</span><strong id="sum-date">Selecciona en calendario</strong></div>
         <div class="summary-row"><span>Hora (Perú)</span><strong id="sum-time">10:00</strong></div>
-        <div class="summary-row"><span>Tu presupuesto</span><strong class="summary-budget" id="sum-budget">S/ 650</strong></div>
+        <div class="summary-row"><span>Mensualidad estimada</span><strong class="summary-budget" id="sum-budget">S/ 169.90/mes</strong></div>
+        <div class="summary-row"><span>Implementación única</span><strong id="sum-setup">S/ 650 (pago único)</strong></div>
         <div class="summary-row"><span>Catálogo Web</span><strong id="sum-catalog">Sí, tipo Xiliana Boutique</strong></div>
       </div>
 
@@ -683,23 +750,23 @@ export function renderCitasPageHtml(origin = "https://stock.comunidadfortaleza.c
         </div>
 
         <div class="gads-grid" id="gads-cards">
-          <button type="button" class="gads-card" data-tier="emprendedor" data-amount="69.90">
+          <button type="button" class="gads-card" data-tier="emprendedor" data-amount="69.90" data-setup="190">
             <span class="gads-name">Emprendedor QR</span>
             <span class="gads-price">S/ 69.90/mes</span>
             <span class="gads-desc">1 sede · 2 usuarios · POS, QR, Caja Ciega y hasta 300 CPE SUNAT/mes (Impl. S/ 190).</span>
           </button>
-          <button type="button" class="gads-card" data-tier="negocio" data-amount="119.90">
+          <button type="button" class="gads-card" data-tier="negocio" data-amount="119.90" data-setup="350">
             <span class="gads-name">Negocio Anti-Estafas</span>
             <span class="gads-price">S/ 119.90/mes</span>
             <span class="gads-desc">APK Yape/Plin con Voz + Arqueo Z Anti-Robo, Separados QR y Kárdex 13.1 (Impl. S/ 350).</span>
           </button>
-          <button type="button" class="gads-card is-selected" data-tier="omnicanal" data-amount="169.90">
+          <button type="button" class="gads-card is-selected" data-tier="omnicanal" data-amount="169.90" data-setup="650">
             <span class="gads-rec">Recomendado</span>
             <span class="gads-name">Omnicanal + Catálogo Web</span>
             <span class="gads-price">S/ 169.90/mes</span>
             <span class="gads-desc">Hasta 2 sedes + Catálogo Web sincronizado al stock tipo Xiliana (Impl. S/ 650).</span>
           </button>
-          <button type="button" class="gads-card" data-tier="multisede" data-amount="269.90">
+          <button type="button" class="gads-card" data-tier="multisede" data-amount="269.90" data-setup="1400">
             <span class="gads-name">Multi-Sede Pro + GPS</span>
             <span class="gads-price">S/ 269.90/mes</span>
             <span class="gads-desc">3 sedes incluidas con Geocerca GPS automática y soporte prioritario (Impl. S/ 1,400).</span>
@@ -709,23 +776,23 @@ export function renderCitasPageHtml(origin = "https://stock.comunidadfortaleza.c
         <div style="margin-top:12px;">
           <div style="font-size:13px;font-weight:700;margin-bottom:7px;">Complementos opcionales (Add-ons):</div>
           <div class="choice-row" id="citas-addons-row">
-            <button type="button" class="choice-chip" data-addon="Bot WhatsApp IA (+S/ 99.90/mes)">Bot WhatsApp IA (+S/ 99.90/mes)</button>
-            <button type="button" class="choice-chip" data-addon="Sede Adicional (+S/ 59.90/mes)">Sede extra (+S/ 59.90/mes)</button>
-            <button type="button" class="choice-chip" data-addon="Empresa/RUC Extra (+S/ 79.90/mes)">Empresa / RUC extra (+S/ 79.90/mes)</button>
+            <button type="button" class="choice-chip" data-addon="Bot WhatsApp IA (+S/ 99.90/mes)" data-addon-monthly="99.90">Bot WhatsApp IA (+S/ 99.90/mes)</button>
+            <button type="button" class="choice-chip" data-addon="Sede Adicional (+S/ 59.90/mes)" data-addon-monthly="59.90">Sede extra (+S/ 59.90/mes)</button>
+            <button type="button" class="choice-chip" data-addon="Empresa/RUC Extra (+S/ 79.90/mes)" data-addon-monthly="79.90">Empresa / RUC extra (+S/ 79.90/mes)</button>
           </div>
         </div>
 
         <div class="gads-custom-box">
           <div class="gads-slider-row">
-            <strong style="font-size:13px;">O ajusta tu presupuesto exacto:</strong>
-            <input type="range" id="budget-slider" min="150" max="3500" step="50" value="650">
+            <strong style="font-size:13px;">O ajusta tu mensualidad estimada (S/):</strong>
+            <input type="range" id="budget-slider" min="69" max="600" step="10" value="170">
             <label class="gads-amount-input">
               <span>S/</span>
-              <input type="number" id="budget-input" min="150" max="20000" step="50" value="650" aria-label="Presupuesto en soles">
+              <input type="number" id="budget-input" min="69" max="20000" step="10" value="170" aria-label="Presupuesto mensual en soles">
             </label>
           </div>
           <div class="gads-meter-track"><div class="gads-meter-fill" id="budget-meter" style="width:45%;"></div></div>
-          <div style="font-size:12px;font-weight:700;color:var(--muted);">Alcance estimado para tu presupuesto:</div>
+          <div style="font-size:12px;font-weight:700;color:var(--muted);">Alcance incluido según tu presupuesto mensual:</div>
           <div class="gads-includes" id="budget-includes"></div>
         </div>
 
