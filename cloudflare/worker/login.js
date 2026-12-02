@@ -96,6 +96,7 @@ async function boot() {
               : "Comprobando tu cuenta y permisos…",
           );
           try {
+            const nextParam = params.get("next") || "";
             const r = await fetch("/auth/google/callback", {
               method: "POST",
               credentials: "same-origin",
@@ -110,7 +111,6 @@ async function boot() {
             });
             const data = await r.json();
             if (!r.ok) throw Error(data.error || "No se pudo iniciar sesión.");
-            const nextParam = params.get("next") || "";
             const safeNext = nextParam === "/conectar-apk" ? "/conectar-apk" : "";
             location.replace(safeNext || data.redirect || (isOnboarding ? "/panel?bienvenida=1" : "/panel"));
           } catch (error) {

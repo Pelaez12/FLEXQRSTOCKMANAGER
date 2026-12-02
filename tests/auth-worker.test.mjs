@@ -2197,3 +2197,18 @@ test("Panel Maestro SaaS: MRR, vencimiento paid_days=30, respaldo D1 sanitizado 
     f.db.close();
   }
 });
+
+test("/login.js declara nextParam antes de enviarlo en /auth/google/callback (sin ReferenceError TDZ)", async () => {
+  const f = fixture();
+  try {
+    const res = await call(f, "/login.js");
+    assert.equal(res.status, 200);
+    const code = await res.text();
+    const declIdx = code.indexOf('const nextParam = params.get("next") || ""');
+    const useIdx = code.indexOf("onboarding: nextParam !==");
+    assert.ok(declIdx >= 0, "nextParam declaration missing in served /login.js");
+    assert.ok(useIdx > declIdx, "nextParam used before declaration (TDZ ReferenceError)");
+  } finally {
+    f.db.close();
+  }
+});
