@@ -130,6 +130,7 @@ const OFFICIAL_CATEGORIES = [
   "Accesorios",
   "Brallete",
   "Faldas",
+  "Enterizos",
   "Liquidación",
 ];
 const WEB_CARD_CATEGORIES = [
@@ -141,6 +142,7 @@ const WEB_CARD_CATEGORIES = [
   "Accesorios",
   "Brallete",
   "Faldas",
+  "Enterizos",
   "Liquidación",
 ];
 const WEB_CATEGORY_SET = new Set(WEB_CARD_CATEGORIES);
@@ -424,6 +426,10 @@ const CATEGORY_ALIAS_MAP = new Map([
   ["bralet", "Brallete"],
   ["faldas", "Faldas"],
   ["falda", "Faldas"],
+  ["enterizos", "Enterizos"],
+  ["enterizo", "Enterizos"],
+  ["jumpsuit", "Enterizos"],
+  ["jumpsuits", "Enterizos"],
   ["liquidacion", "Liquidación"],
   ["liquidación", "Liquidación"],
   ["vestidos en liquidacion", "Liquidación"],
@@ -555,7 +561,7 @@ function applyWebFormatSnippet(textarea, kind) {
 function getWebDetailTabLabel(category) {
   const cat = canonicalCategory(category);
   if (cat === "Accesorios") return "Al abrir el accesorio";
-  if (cat === "Brallete" || cat === "Faldas") return "Al abrir la prenda";
+  if (cat === "Brallete" || cat === "Faldas" || cat === "Enterizos") return "Al abrir la prenda";
   if (WEB_CATEGORY_SET.has(cat)) return "Al abrir el vestido";
   return "Al abrir en la web";
 }

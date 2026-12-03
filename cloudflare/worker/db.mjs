@@ -141,6 +141,7 @@ export const OFFICIAL_CATEGORIES = [
   "Accesorios",
   "Brallete",
   "Faldas",
+  "Enterizos",
   "Liquidación",
 ];
 export const WEB_CARD_CATEGORIES = new Set([
@@ -152,6 +153,7 @@ export const WEB_CARD_CATEGORIES = new Set([
   "Accesorios",
   "Brallete",
   "Faldas",
+  "Enterizos",
   "Liquidación",
 ]);
 const CATEGORY_ALIAS_MAP = new Map([
@@ -179,6 +181,10 @@ const CATEGORY_ALIAS_MAP = new Map([
   ["bralet", "Brallete"],
   ["faldas", "Faldas"],
   ["falda", "Faldas"],
+  ["enterizos", "Enterizos"],
+  ["enterizo", "Enterizos"],
+  ["jumpsuit", "Enterizos"],
+  ["jumpsuits", "Enterizos"],
   ["liquidacion", "Liquidación"],
   ["liquidación", "Liquidación"],
   ["vestidos en liquidacion", "Liquidación"],
@@ -4211,7 +4217,7 @@ export async function publicMediaAllowed(env, rawKey) {
   const urlPath = "/uploads/" + clean;
   const mc = await hasMultiCompany(env.XILIANA_DB);
   const cmpClause = mc ? " AND p.company_id='company-xiliana'" : "";
-  const catFilter = "('Vestidos largos de gala','Vestidos largos','Vestidos cortos con brillo','Vestidos cortos','Bandage','Accesorios','Brallete','Faldas','Liquidación','Gala','Largos','Cortos con brillo','Cortos','Brallette','Brallett','Falda')";
+  const catFilter = "('Vestidos largos de gala','Vestidos largos','Vestidos cortos con brillo','Vestidos cortos','Bandage','Accesorios','Brallete','Faldas','Enterizos','Liquidación','Gala','Largos','Cortos con brillo','Cortos','Brallette','Brallett','Falda','Enterizo')";
   const row = await first(
     env.XILIANA_DB,
     `SELECT 1 AS allowed FROM (

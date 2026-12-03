@@ -456,7 +456,7 @@ test("Panel UX: analyzeProductReadiness, etiquetas dinámicas, alertas y respons
     sandbox,
   );
 
-  // 0. Orden exacto y sinónimos deduplicados de las 9 categorías oficiales
+  // 0. Orden exacto y sinónimos deduplicados de las 10 categorías oficiales
   assert.deepEqual(Array.from(sandbox.__officialCategories), [
     "Vestidos largos de gala",
     "Vestidos largos",
@@ -466,6 +466,7 @@ test("Panel UX: analyzeProductReadiness, etiquetas dinámicas, alertas y respons
     "Accesorios",
     "Brallete",
     "Faldas",
+    "Enterizos",
     "Liquidación",
   ]);
   assert.equal(sandbox.canonicalCategory("Cortos"), "Vestidos cortos");
@@ -473,9 +474,10 @@ test("Panel UX: analyzeProductReadiness, etiquetas dinámicas, alertas y respons
   assert.equal(sandbox.canonicalCategory("Vestidos Bandages"), "Bandage");
   assert.equal(sandbox.canonicalCategory("Brallett"), "Brallete");
   assert.equal(sandbox.canonicalCategory("Brallette"), "Brallete");
+  assert.equal(sandbox.canonicalCategory("Enterizo"), "Enterizos");
   assert.equal(sandbox.canonicalCategory("Gala"), "Vestidos largos de gala");
 
-  // 1. Etiqueta de pestaña dinámica según categoría y 9 colecciones web sincronizadas
+  // 1. Etiqueta de pestaña dinámica según categoría y 10 colecciones web sincronizadas
   assert.deepEqual(Array.from(sandbox.__webCards), [
     "Vestidos largos de gala",
     "Vestidos largos",
@@ -485,6 +487,7 @@ test("Panel UX: analyzeProductReadiness, etiquetas dinámicas, alertas y respons
     "Accesorios",
     "Brallete",
     "Faldas",
+    "Enterizos",
     "Liquidación",
   ]);
   assert.equal(sandbox.getWebDetailTabLabel("Accesorios"), "Al abrir el accesorio");
@@ -493,6 +496,7 @@ test("Panel UX: analyzeProductReadiness, etiquetas dinámicas, alertas y respons
   assert.equal(sandbox.getWebDetailTabLabel("Vestidos largos de gala"), "Al abrir el vestido");
   assert.equal(sandbox.getWebDetailTabLabel("Brallete"), "Al abrir la prenda");
   assert.equal(sandbox.getWebDetailTabLabel("Faldas"), "Al abrir la prenda");
+  assert.equal(sandbox.getWebDetailTabLabel("Enterizos"), "Al abrir la prenda");
   assert.equal(sandbox.getWebDetailTabLabel("Exhibición interna"), "Al abrir en la web");
 
   // 2. Checklist de datos faltantes obligatorios
