@@ -734,7 +734,7 @@ test("/public/catalog-feed devuelve category_counts en tiempo real solo de prend
     assert.equal(resEmpty.status, 200);
     assert.equal(
       resEmpty.headers.get("Cache-Control"),
-      "public, max-age=0, s-maxage=120, must-revalidate, stale-while-revalidate=300",
+      "no-cache, no-store, must-revalidate",
     );
     const emptyFeed = await resEmpty.json();
     assert.equal(emptyFeed.category_counts["Vestidos cortos con brillo"], 0);

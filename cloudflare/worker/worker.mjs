@@ -256,8 +256,9 @@ async function body(request, max = 65536) {
 const PUBLIC_CORS = {
   "Access-Control-Allow-Origin": "https://xilianaboutique.comunidadfortaleza.com",
 };
-const PUBLIC_FEED_CACHE_CONTROL =
-  "public, max-age=0, s-maxage=120, must-revalidate, stale-while-revalidate=300";
+const PUBLIC_FEED_CACHE_CONTROL = "no-cache, no-store, must-revalidate";
+const PUBLIC_EDGE_FEED_CACHE_CONTROL =
+  "public, max-age=120, s-maxage=120, stale-while-revalidate=300";
 const PUBLIC_MEDIA_CACHE_CONTROL = "public, max-age=3600, s-maxage=3600";
 const STATIC_ASSET_CACHE_CONTROL =
   "public, max-age=300, s-maxage=86400, stale-while-revalidate=604800";
@@ -397,31 +398,37 @@ const CATALOG_MUTATION_PATHS = new Set([
 ]);
 const getEdgeCache = () =>
   typeof caches !== "undefined" && caches?.default ? caches.default : null;
+function clientFeedResponse(src) {
+  const headers = new Headers(src.headers);
+  headers.set("Cache-Control", PUBLIC_FEED_CACHE_CONTROL);
+  headers.delete("CDN-Cache-Control");
+  return new Response(src.body, { status: src.status, headers });
+}
 async function serveCachedPublicJson(path, env, ctx, producer) {
   const cache = getEdgeCache();
-  const cacheKey = new Request(env.APP_ORIGIN + path + "?_ec=2", { method: "GET" });
+  const cacheKey = new Request(env.APP_ORIGIN + path + "?_ec=3", { method: "GET" });
   if (cache) {
     const cached = await cache.match(cacheKey);
-    if (cached) return cached;
+    if (cached) return clientFeedResponse(cached);
   }
-  const resp = response(await producer(), 200, undefined, {
+  const edgeResp = response(await producer(), 200, undefined, {
     ...PUBLIC_CORS,
-    "Cache-Control": PUBLIC_FEED_CACHE_CONTROL,
+    "Cache-Control": PUBLIC_EDGE_FEED_CACHE_CONTROL,
     "CDN-Cache-Control": "public, max-age=120, stale-while-revalidate=300",
   });
   if (cache && ctx && typeof ctx.waitUntil === "function") {
-    ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+    ctx.waitUntil(cache.put(cacheKey, edgeResp.clone()));
   } else if (cache) {
-    await cache.put(cacheKey, resp.clone());
+    await cache.put(cacheKey, edgeResp.clone());
   }
-  return resp;
+  return clientFeedResponse(edgeResp);
 }
 function purgePublicCatalogCache(env, ctx) {
   const cache = getEdgeCache();
   if (!cache) return;
   const job = Promise.all([
-    cache.delete(new Request(env.APP_ORIGIN + "/public/catalog-feed?_ec=2", { method: "GET" })),
-    cache.delete(new Request(env.APP_ORIGIN + "/public/catalog-availability?_ec=2", { method: "GET" })),
+    cache.delete(new Request(env.APP_ORIGIN + "/public/catalog-feed?_ec=3", { method: "GET" })),
+    cache.delete(new Request(env.APP_ORIGIN + "/public/catalog-availability?_ec=3", { method: "GET" })),
   ]).catch(() => {});
   if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(job);
 }
