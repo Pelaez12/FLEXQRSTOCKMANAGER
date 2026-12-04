@@ -7095,6 +7095,23 @@ dialog:has(.video-tutorial-dialog) {
   display: inline-block;
   flex-shrink: 0;
 }
+.inv-color-cell {
+  display: grid;
+  gap: 5px;
+  min-width: 150px;
+}
+.inv-color-main-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.inv-color-siblings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
 .inv-color-badge {
   display: inline-flex;
   align-items: center;
@@ -7105,7 +7122,37 @@ dialog:has(.video-tutorial-dialog) {
   border: 1px solid #dce6e0;
   font-size: 12px;
   font-weight: 600;
-  margin-right: 4px;
+}
+.inv-multicolor-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #eef7f4;
+  border: 1px solid #b9ddd2;
+  color: #0f4c3f;
+  font-size: 11px;
+  font-weight: 700;
+}
+.inv-color-sibling-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px dashed #b9d4c9;
+  color: #1c3a32;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.inv-color-sibling-chip:hover {
+  border-style: solid;
+  border-color: #167e70;
+  background: #eaf7f2;
 }
 .inv-size-tag {
   display: inline-block;

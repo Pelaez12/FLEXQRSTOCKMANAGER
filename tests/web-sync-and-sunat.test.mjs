@@ -2910,6 +2910,76 @@ test("Modal de producto incluye Paso 6 obligatorio #extra-colors-panel (Sí/No, 
   assert.equal(pYesReady.allComplete, true);
 });
 
+test("Inventario general muestra variantes multicolor por modelo y filtro rápido Varios colores", () => {
+  const appJs = readFileSync(new URL("app/app.js", root), "utf8");
+  const stylesCss = readFileSync(new URL("app/styles.css", root), "utf8");
+
+  assert.match(appJs, /function collectInventoryRowColors\(/);
+  assert.match(appJs, /function renderInventoryColorCell\(/);
+  assert.match(appJs, /data-color-filter="__multicolor__"/);
+  assert.match(appJs, /inv-multicolor-pill/);
+  assert.match(appJs, /inv-color-sibling-chip/);
+  assert.match(stylesCss, /\.inv-multicolor-pill\s*\{/);
+  assert.match(stylesCss, /\.inv-color-sibling-chip\s*\{/);
+
+  const fnStart = appJs.indexOf("function parseSpecTokens(");
+  const fnEnd = appJs.indexOf("function collectPreviewVariantSummary(");
+  assert.ok(fnStart > 0 && fnEnd > fnStart);
+
+  const sandbox = {
+    normalizeDupName: (raw) =>
+      String(raw || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .trim(),
+    canonicalCategory: (raw) => String(raw || "").trim().toLowerCase(),
+    esc: (v) => String(v ?? ""),
+    resolveColorHex: () => "#38bdf8",
+  };
+  vm.runInNewContext(appJs.slice(fnStart, fnEnd), sandbox);
+
+  const catalog = [
+    { sku: "5479", name: "Vestido Corto Tipo Blazer Celeste con Falda Plisada", category: "Vestidos cortos", color: "Celeste", size: "S", archived_at: null },
+    { sku: "7315", name: "Vestido Corto Tipo Blazer Celeste con Falda Plisada", category: "Vestidos cortos", color: "Rosa", size: "S", archived_at: null },
+    { sku: "8840", name: "Vestido Corto Tipo Blazer Celeste con Falda Plisada", category: "Vestidos cortos", color: "Blanco", size: "S", archived_at: null },
+    { sku: "9999", name: "Vestido Corto Tipo Blazer Celeste con Falda Plisada", category: "Vestidos cortos", color: "Negro", size: "S", archived_at: "2026-12-01T00:00:00Z" },
+    { sku: "3101", name: "Vestido Largo Gala", category: "Vestidos largos", color: "Borgoña / Vino", size: "M", archived_at: null },
+    { sku: "3205", name: "Enterizo Palazzo Celeste", category: "Enterizos", color: "Celeste", size: "S / M", archived_at: null },
+  ];
+
+  // 1. Modelo con 3 SKUs hermanos de color (ignora archivado 9999)
+  const blazerInfo = sandbox.collectInventoryRowColors(catalog[0], catalog);
+  assert.equal(blazerInfo.totalColors, 3);
+  assert.equal(blazerInfo.isMultiColor, true);
+  assert.deepEqual(Array.from(blazerInfo.ownColors), ["Celeste"]);
+  assert.deepEqual(
+    Array.from(blazerInfo.siblingColors, (s) => `${s.color}:${s.sku}`),
+    ["Rosa:7315", "Blanco:8840"],
+  );
+  const blazerHtml = sandbox.renderInventoryColorCell(catalog[0], catalog);
+  assert.match(blazerHtml, /3 colores/);
+  assert.match(blazerHtml, /data-product-edit="7315"/);
+  assert.match(blazerHtml, /data-product-edit="8840"/);
+
+  // 2. Producto con colores combinados en un solo SKU ("Borgoña / Vino")
+  const combinedInfo = sandbox.collectInventoryRowColors(catalog[4], catalog);
+  assert.equal(combinedInfo.totalColors, 2);
+  assert.equal(combinedInfo.isMultiColor, true);
+  assert.deepEqual(Array.from(combinedInfo.ownColors), ["Borgoña", "Vino"]);
+  assert.equal(combinedInfo.siblingColors.length, 0);
+  const combinedHtml = sandbox.renderInventoryColorCell(catalog[4], catalog);
+  assert.match(combinedHtml, /2 colores/);
+
+  // 3. Producto de un solo color sin hermanos
+  const singleInfo = sandbox.collectInventoryRowColors(catalog[5], catalog);
+  assert.equal(singleInfo.totalColors, 1);
+  assert.equal(singleInfo.isMultiColor, false);
+  const singleHtml = sandbox.renderInventoryColorCell(catalog[5], catalog);
+  assert.doesNotMatch(singleHtml, /inv-multicolor-pill/);
+});
+
 test("Detector Anti-Estafas Yape/Interbank/BBVA: horario laboral Lima, Modo Privado, GPS por sede, RBAC y anti doble uso", async () => {
   const f = fixture();
   try {

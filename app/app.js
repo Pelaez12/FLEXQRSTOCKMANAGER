@@ -948,6 +948,66 @@ function parseSpecTokens(raw) {
   return out;
 }
 
+function collectInventoryRowColors(product, allProducts = []) {
+  const ownColors = parseSpecTokens(product?.color);
+  const seen = new Set(ownColors.map((c) => c.toLowerCase()));
+  const siblingColors = [];
+  const normName = normalizeDupName(product?.name);
+  const curCat = canonicalCategory(product?.category || "");
+  if (normName && Array.isArray(allProducts)) {
+    for (const sib of allProducts) {
+      if (!sib || sib.archived_at || sib.sku === product.sku) continue;
+      if (normalizeDupName(sib.name) !== normName) continue;
+      if (curCat && canonicalCategory(sib.category || "") !== curCat) continue;
+      const sibTokens = parseSpecTokens(sib.color);
+      for (const col of sibTokens) {
+        const key = col.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        siblingColors.push({
+          color: col,
+          sku: sib.sku,
+          size: sib.size || "",
+          available: sib.available,
+        });
+      }
+    }
+  }
+  const totalColors = ownColors.length + siblingColors.length;
+  return {
+    ownColors,
+    siblingColors,
+    totalColors,
+    isMultiColor: totalColors > 1,
+  };
+}
+
+function renderInventoryColorCell(p, allProducts = []) {
+  const info = collectInventoryRowColors(p, allProducts);
+  const ownHtml = info.ownColors.length
+    ? info.ownColors
+        .map(
+          (col) =>
+            `<span class="inv-color-badge is-primary"><span class="color-swatch-dot" style="background:${esc(resolveColorHex(col))};"></span>${esc(col)}</span>`,
+        )
+        .join("")
+    : '<span class="subtle">—</span>';
+  const sizeHtml = p.size ? `<span class="inv-size-tag">${esc(p.size)}</span>` : "";
+  if (!info.isMultiColor) {
+    return `<div class="inv-color-cell"><div class="inv-color-main-row">${ownHtml}${sizeHtml}</div></div>`;
+  }
+  const multiBadge = `<span class="inv-multicolor-pill" title="Este modelo cuenta con ${info.totalColors} colores registrados"><span class="color-swatch-dot" style="background:conic-gradient(#ef4444,#eab308,#22c55e,#3b82f6,#a855f7,#ef4444);"></span>${info.totalColors} colores</span>`;
+  const siblingsHtml = info.siblingColors.length
+    ? `<div class="inv-color-siblings-row">${multiBadge}${info.siblingColors
+        .map(
+          (s) =>
+            `<button type="button" class="inv-color-sibling-chip" data-product-edit="${esc(s.sku)}" title="Ver / editar color ${esc(s.color)} (Cód. ${esc(s.sku)})"><span class="color-swatch-dot" style="background:${esc(resolveColorHex(s.color))};"></span><span>${esc(s.color)}</span></button>`,
+        )
+        .join("")}</div>`
+    : `<div class="inv-color-siblings-row">${multiBadge}</div>`;
+  return `<div class="inv-color-cell"><div class="inv-color-main-row">${ownHtml}${sizeHtml}</div>${siblingsHtml}</div>`;
+}
+
 function collectPreviewVariantSummary(name, category, sizeRaw, colorRaw, extraVariants = []) {
   const cleanName = String(name || "")
     .normalize("NFD")
@@ -2934,7 +2994,10 @@ function filtered() {
               String(b.barcode).toLowerCase().includes(q),
           ))) &&
       (!state.category || p.category === state.category) &&
-      (!activeColor || String(p.color || "").trim().toLowerCase().includes(activeColor)) &&
+      (!activeColor ||
+        (activeColor === "__multicolor__"
+          ? collectInventoryRowColors(p, state.products).isMultiColor
+          : String(p.color || "").trim().toLowerCase().includes(activeColor))) &&
       (state.status === "all" ||
         state.status === "archived" ||
         (state.status === "pending" && p.available === null) ||
@@ -2960,9 +3023,14 @@ function inventoryView() {
   const canTransfer = !state.remote || ["owner", "support", "inventory"].includes(state.user?.role);
 
   const colorCounts = new Map();
+  let multiColorProductCount = 0;
   if (usesFashionSpecs) {
     for (const pr of state.products || []) {
-      if (pr.archived_at || !pr.color) continue;
+      if (pr.archived_at) continue;
+      if (collectInventoryRowColors(pr, state.products).isMultiColor) {
+        multiColorProductCount++;
+      }
+      if (!pr.color) continue;
       const cLabel = String(pr.color).trim();
       if (!cLabel) continue;
       colorCounts.set(cLabel, (colorCounts.get(cLabel) || 0) + 1);
@@ -2998,6 +3066,11 @@ function inventoryView() {
         ? `<div class="inv-color-filter-bar" role="group" aria-label="Filtrar inventario por color">
             <span class="inv-color-bar-label">Colores:</span>
             <button type="button" class="inv-color-chip ${!curColorFilter ? "active" : ""}" data-color-filter="">Todos</button>
+            ${
+              multiColorProductCount > 0
+                ? `<button type="button" class="inv-color-chip ${curColorFilter === "__multicolor__" ? "active" : ""}" data-color-filter="__multicolor__"><span class="color-swatch-dot" style="background:conic-gradient(#ef4444,#eab308,#22c55e,#3b82f6,#a855f7,#ef4444);"></span><span>Varios colores</span><small>${multiColorProductCount}</small></button>`
+                : ""
+            }
             ${colorList
               .map(([cName, cCnt]) => {
                 const isAct = curColorFilter.toLowerCase() === cName.toLowerCase();
@@ -3019,7 +3092,7 @@ function inventoryView() {
       )
       .join(
         "",
-      )}</div></div></div>${rows.length ? `<div class="table-wrap"><table class="inventory-table"><thead><tr><th aria-sort="${state.nameSort === "asc" ? "ascending" : state.nameSort === "desc" ? "descending" : "none"}"><button class="sort-product" data-action="sort-name" aria-label="Ordenar por nombre del producto">Producto <span>${state.nameSort === "asc" ? "↑ A–Z" : state.nameSort === "desc" ? "↓ Z–A" : "↕"}</span></button></th><th>Código</th><th>Categoría</th>${usesFashionSpecs ? "<th>Color / Talla</th>" : ""}<th>Precio venta</th>${state.remote ? "<th>Precio costo</th><th>Proveedor</th><th>Mínimo</th>" : ""}<th>Stock en sede</th>${state.remote ? "<th>Web</th>" : ""}</tr></thead><tbody>${rows.map((p) => `<tr class="${p.available === null ? "pending-row" : ""}"><td data-label="Producto"><div class="product-cell"><button class="thumb-button" data-gallery="${esc(p.sku)}" aria-label="Ver fotos de ${esc(p.name)}">${photo(p)}</button><div class="product-cell-meta"><strong class="name">${esc(p.name)}</strong><div class="date-small">${p.catalog_id.startsWith("CUSTOM-") ? "Producto nuevo" : esc(p.catalog_id)}${usesFashionSpecs && p.size ? " · " + esc(p.size) : ""}</div></div><div class="product-cell-actions"><button class="button small" data-product-edit="${esc(p.sku)}" aria-label="Editar ${esc(p.name)}">Editar</button><button class="button small" data-qr-single="${esc(p.sku)}" title="Imprimir etiqueta QR">${icon("qr", 13)} QR</button>${p.archived_at ? "" : `<button class="button small" data-count="${esc(p.sku)}">${p.available === null ? "Contar" : "Ajustar"}</button>${canTransfer ? `<button class="button small" data-transfer="${esc(p.sku)}" title="Trasladar stock entre sedes">Trasladar</button>` : ""}`}<button class="icon-button archive-button" data-archive="${esc(p.sku)}" aria-label="${p.archived_at ? "Restaurar" : "Archivar"} ${esc(p.name)}" title="${p.archived_at ? "Restaurar" : "Archivar"}">${icon(p.archived_at ? "plus" : "box", 16)}</button></div></div></td><td data-label="Código">${esc(p.sku)}</td><td data-label="Categoría">${esc(p.category)}</td>${usesFashionSpecs ? `<td data-label="Color / Talla">${p.color ? `<span class="inv-color-badge"><span class="color-swatch-dot" style="background:${esc(resolveColorHex(p.color))};"></span>${esc(p.color)}</span>` : '<span class="subtle">—</span>'}${p.size ? `<span class="inv-size-tag">${esc(p.size)}</span>` : ""}</td>` : ""}<td data-label="Precio venta">${formatPanelPriceCell(p)}</td>${state.remote ? `<td data-label="Precio costo">${p.cost_cents===null||p.cost_cents===undefined?"—":cash(p.cost_cents)}</td><td data-label="Proveedor">${esc(p.supplier_name||"—")}</td><td data-label="Mínimo"><button class="button small" data-cost="${esc(p.sku)}">${p.minimum_stock??2} · Editar</button></td>` : ""}<td data-label="Stock en sede">${stockBadge(p)}</td>${state.remote ? publicationCell(p) : ""}</tr>`).join("")}</tbody></table></div><div class="table-foot"><span>Mostrando ${(state.page - 1) * 15 + 1}–${Math.min(state.page * 15, items.length)} de ${items.length}</span><div class="pagination"><button data-action="prev" ${state.page === 1 ? "disabled" : ""}>←</button><span class="current">${state.page} / ${pages}</span><button data-action="next" ${state.page === pages ? "disabled" : ""}>→</button></div></div>` : empty("Sin coincidencias", "Prueba con otro nombre, código, color o categoría.")}</div>`
+      )}</div></div></div>${rows.length ? `<div class="table-wrap"><table class="inventory-table"><thead><tr><th aria-sort="${state.nameSort === "asc" ? "ascending" : state.nameSort === "desc" ? "descending" : "none"}"><button class="sort-product" data-action="sort-name" aria-label="Ordenar por nombre del producto">Producto <span>${state.nameSort === "asc" ? "↑ A–Z" : state.nameSort === "desc" ? "↓ Z–A" : "↕"}</span></button></th><th>Código</th><th>Categoría</th>${usesFashionSpecs ? "<th>Color / Talla</th>" : ""}<th>Precio venta</th>${state.remote ? "<th>Precio costo</th><th>Proveedor</th><th>Mínimo</th>" : ""}<th>Stock en sede</th>${state.remote ? "<th>Web</th>" : ""}</tr></thead><tbody>${rows.map((p) => `<tr class="${p.available === null ? "pending-row" : ""}"><td data-label="Producto"><div class="product-cell"><button class="thumb-button" data-gallery="${esc(p.sku)}" aria-label="Ver fotos de ${esc(p.name)}">${photo(p)}</button><div class="product-cell-meta"><strong class="name">${esc(p.name)}</strong><div class="date-small">${p.catalog_id.startsWith("CUSTOM-") ? "Producto nuevo" : esc(p.catalog_id)}${usesFashionSpecs && p.size ? " · " + esc(p.size) : ""}</div></div><div class="product-cell-actions"><button class="button small" data-product-edit="${esc(p.sku)}" aria-label="Editar ${esc(p.name)}">Editar</button><button class="button small" data-qr-single="${esc(p.sku)}" title="Imprimir etiqueta QR">${icon("qr", 13)} QR</button>${p.archived_at ? "" : `<button class="button small" data-count="${esc(p.sku)}">${p.available === null ? "Contar" : "Ajustar"}</button>${canTransfer ? `<button class="button small" data-transfer="${esc(p.sku)}" title="Trasladar stock entre sedes">Trasladar</button>` : ""}`}<button class="icon-button archive-button" data-archive="${esc(p.sku)}" aria-label="${p.archived_at ? "Restaurar" : "Archivar"} ${esc(p.name)}" title="${p.archived_at ? "Restaurar" : "Archivar"}">${icon(p.archived_at ? "plus" : "box", 16)}</button></div></div></td><td data-label="Código">${esc(p.sku)}</td><td data-label="Categoría">${esc(p.category)}</td>${usesFashionSpecs ? `<td data-label="Color / Talla">${renderInventoryColorCell(p, state.products)}</td>` : ""}<td data-label="Precio venta">${formatPanelPriceCell(p)}</td>${state.remote ? `<td data-label="Precio costo">${p.cost_cents===null||p.cost_cents===undefined?"—":cash(p.cost_cents)}</td><td data-label="Proveedor">${esc(p.supplier_name||"—")}</td><td data-label="Mínimo"><button class="button small" data-cost="${esc(p.sku)}">${p.minimum_stock??2} · Editar</button></td>` : ""}<td data-label="Stock en sede">${stockBadge(p)}</td>${state.remote ? publicationCell(p) : ""}</tr>`).join("")}</tbody></table></div><div class="table-foot"><span>Mostrando ${(state.page - 1) * 15 + 1}–${Math.min(state.page * 15, items.length)} de ${items.length}</span><div class="pagination"><button data-action="prev" ${state.page === 1 ? "disabled" : ""}>←</button><span class="current">${state.page} / ${pages}</span><button data-action="next" ${state.page === pages ? "disabled" : ""}>→</button></div></div>` : empty("Sin coincidencias", "Prueba con otro nombre, código, color o categoría.")}</div>`
   );
 }
 function posView() {
