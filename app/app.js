@@ -586,6 +586,9 @@ function analyzeProductReadiness(snap = {}) {
   const hasAnyStock = Boolean(snap.hasAnyStock);
   const inWebCat = Boolean(snap.inWebCat);
   const wantWeb = Boolean(snap.wantWeb);
+  const requireExtraColorsChoice = Boolean(snap.requireExtraColorsChoice);
+  const extraColorsChoice = snap.extraColorsChoice === "yes" || snap.extraColorsChoice === "no" ? snap.extraColorsChoice : null;
+  const extraVariantsList = Array.isArray(snap.extraVariants) ? snap.extraVariants : [];
 
   const hasName = name.length > 0;
   const hasSku = !enforceStep1Details || skuStr.length > 0;
@@ -689,6 +692,77 @@ function analyzeProductReadiness(snap = {}) {
     });
   }
 
+  let extraColorsComplete = true;
+  if (requireExtraColorsChoice) {
+    if (!extraColorsChoice) {
+      extraColorsComplete = false;
+      requiredMissing.push({
+        key: "extra_colors",
+        label: "Colores adicionales (Sí o No)",
+        hint: "ALERTA: Responde en el Paso 6 si el producto tiene colores adicionales (Sí o No)",
+        chipLabel: "ALERTA: Falta responder Colores adicionales",
+      });
+    } else if (extraColorsChoice === "yes") {
+      if (extraVariantsList.length === 0) {
+        extraColorsComplete = false;
+        requiredMissing.push({
+          key: "extra_colors",
+          label: "Elegir colores adicionales",
+          hint: "ALERTA: Elige al menos 1 color adicional o selecciona «No»",
+          chipLabel: "ALERTA: Elige al menos 1 color adicional",
+        });
+      } else {
+        for (let i = 0; i < extraVariantsList.length; i++) {
+          const ev = extraVariantsList[i] || {};
+          const evColor = String(ev.color || "").trim();
+          const evLoc = String(ev.location_id || "").trim();
+          const evSku = String(ev.sku || "").trim();
+          const evPhotos = Array.isArray(ev.photos) ? ev.photos.filter(Boolean) : [];
+          if (!evColor) {
+            extraColorsComplete = false;
+            requiredMissing.push({
+              key: "extra_colors",
+              label: `Nombre del color adicional #${i + 1}`,
+              hint: `ALERTA: Falta el nombre del color adicional #${i + 1}`,
+              chipLabel: `ALERTA: Falta nombre de color #${i + 1}`,
+            });
+            break;
+          }
+          if (!evLoc) {
+            extraColorsComplete = false;
+            requiredMissing.push({
+              key: "extra_colors",
+              label: `Sede del color «${evColor}»`,
+              hint: `ALERTA: Elige en qué sede está el color «${evColor}»`,
+              chipLabel: `ALERTA: Falta sede en «${evColor}»`,
+            });
+            break;
+          }
+          if (!evSku) {
+            extraColorsComplete = false;
+            requiredMissing.push({
+              key: "extra_colors",
+              label: `SKU del color «${evColor}»`,
+              hint: `ALERTA: Falta el código SKU para el color «${evColor}»`,
+              chipLabel: `ALERTA: Falta SKU en «${evColor}»`,
+            });
+            break;
+          }
+          if (evPhotos.length === 0) {
+            extraColorsComplete = false;
+            requiredMissing.push({
+              key: "extra_colors",
+              label: `Fotos del color «${evColor}»`,
+              hint: `ALERTA: Sube al menos 1 foto para el color «${evColor}»`,
+              chipLabel: `ALERTA: Falta foto en «${evColor}»`,
+            });
+            break;
+          }
+        }
+      }
+    }
+  }
+
   const webMissing = [];
   if (inWebCat && wantWeb) {
     if (photos.length === 0) {
@@ -754,6 +828,7 @@ function analyzeProductReadiness(snap = {}) {
     hasCategory,
     hasValidPrice,
     hasMinimumStock,
+    extraColorsComplete,
     canSave,
     canPublishNow,
     needsWebBlockConfirm,
@@ -777,6 +852,17 @@ function computeGuidedProductProgress(snap = {}) {
     { key: "stock", num: 4, short: "Stock", prompt: "Indica cuántas unidades tienes", done: hasStockReady },
     { key: "photo", num: 5, short: "Foto", prompt: "Sube al menos 1 foto de la prenda", done: hasPhoto },
   ];
+  if (snap.hasExtraColorsStep || snap.requireExtraColorsChoice) {
+    steps.push({
+      key: "colors",
+      num: 6,
+      short: "Colores",
+      prompt: snap.extraColorsChoice === "yes"
+        ? "Completa los colores adicionales (sede, stock, SKU y fotos)"
+        : "Responde si el producto tiene colores adicionales (Sí o No)",
+      done: r.extraColorsComplete,
+    });
+  }
   const completedCount = steps.filter((s) => s.done).length;
   const nextStep = steps.find((s) => !s.done) || null;
   return {
@@ -8834,6 +8920,9 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
   const multiSizes = new Set();
   const multiColors = new Set();
   const extraColorVariants = [];
+  const hasExtraColorsStep = Boolean(usesFashionSpecs && !isDraft);
+  const totalGuidedSteps = hasExtraColorsStep ? 6 : 5;
+  let extraColorsChoice = isEdit ? "no" : null;
   const existingSiblings = isEdit && usesFashionSpecs
     ? (state.products || []).filter((sib) =>
         !sib.archived_at &&
@@ -8983,8 +9072,8 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
     <div class="prod-guided-bar" id="prod-guided-bar" aria-live="polite">
       <div class="prod-guided-top">
         <div class="prod-guided-title-group">
-          <strong class="prod-guided-status" id="prod-guided-status">Paso 1 de 5 · Completa los datos obligatorios ${usesFashionSpecs ? "de la prenda" : "del producto"}</strong>
-          <span class="prod-guided-counter" id="prod-guided-counter">0 de 5 completados</span>
+          <strong class="prod-guided-status" id="prod-guided-status">Paso 1 de ${totalGuidedSteps} · Completa los datos obligatorios ${usesFashionSpecs ? "de la prenda" : "del producto"}</strong>
+          <span class="prod-guided-counter" id="prod-guided-counter">0 de ${totalGuidedSteps} completados</span>
         </div>
         <div class="prod-guided-controls">
           <span class="badge ${usesFashionSpecs ? "stock-green" : "blue"}" title="Cambia el rubro en Configuración">${esc(activeIndustryObj.label)}</span>
@@ -9011,6 +9100,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
         <button type="button" class="guided-pill" data-guided-jump="price"><span class="guided-pill-num">3</span> Precio</button>
         <button type="button" class="guided-pill" data-guided-jump="stock"><span class="guided-pill-num">4</span> Stock</button>
         <button type="button" class="guided-pill" data-guided-jump="photo"><span class="guided-pill-num">5</span> Foto</button>
+        ${hasExtraColorsStep ? `<button type="button" class="guided-pill" data-guided-jump="colors"><span class="guided-pill-num">6</span> Colores</button>` : ""}
       </div>
     </div>
     ${savedDraft ? `
@@ -9025,7 +9115,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
     <div class="form-grid prod-guided-flow">
       <section class="field full guided-step-card is-current" data-guided-step="name">
         <div class="guided-step-head">
-          <span class="guided-step-badge" data-step-badge="name">Paso 1 de 5</span>
+          <span class="guided-step-badge" data-step-badge="name">Paso 1 de ${totalGuidedSteps}</span>
           <h3>${usesFashionSpecs ? "Datos obligatorios de la prenda" : `Datos obligatorios del producto (${esc(activeIndustryObj.label)})`}</h3>
           <span class="guided-step-state" data-step-state="name">Pendiente</span>
         </div>
@@ -9134,7 +9224,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
 
       <section class="field full guided-step-card" data-guided-step="category">
         <div class="guided-step-head">
-          <span class="guided-step-badge" data-step-badge="category">Paso 2 de 5</span>
+          <span class="guided-step-badge" data-step-badge="category">Paso 2 de ${totalGuidedSteps}</span>
           <h3>¿En qué categoría va?</h3>
           <span class="guided-step-state" data-step-state="category">Pendiente</span>
         </div>
@@ -9159,7 +9249,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
 
       <section class="field full guided-step-card" data-guided-step="price">
         <div class="guided-step-head">
-          <span class="guided-step-badge" data-step-badge="price">Paso 3 de 5</span>
+          <span class="guided-step-badge" data-step-badge="price">Paso 3 de ${totalGuidedSteps}</span>
           <h3>¿Cuál es el precio de venta?</h3>
           <span class="guided-step-state" data-step-state="price">Pendiente</span>
         </div>
@@ -9196,7 +9286,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
 
       <section class="field full guided-step-card" data-guided-step="stock">
         <div class="guided-step-head">
-          <span class="guided-step-badge" data-step-badge="stock">Paso 4 de 5</span>
+          <span class="guided-step-badge" data-step-badge="stock">Paso 4 de ${totalGuidedSteps}</span>
           <h3>¿Cuántas unidades tienes en tienda?</h3>
           <span class="guided-step-state" data-step-state="stock">Pendiente</span>
         </div>
@@ -9271,7 +9361,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
 
       <section class="field full guided-step-card" data-guided-step="photo">
         <div class="guided-step-head">
-          <span class="guided-step-badge" data-step-badge="photo">Paso 5 de 5</span>
+          <span class="guided-step-badge" data-step-badge="photo">Paso 5 de ${totalGuidedSteps}</span>
           <h3>Sube la foto de la prenda</h3>
           <span class="guided-step-state" data-step-state="photo">Pendiente</span>
         </div>
@@ -9308,19 +9398,40 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
           <div class="photo-preview" id="photo-preview"></div>
         </div>
         ${
-          usesFashionSpecs && !isDraft
-            ? `<div class="field full extra-colors-box" id="extra-colors-panel">
-                <div class="extra-colors-head">
-                  <div>
-                    <div class="extra-colors-title-row">
-                      <strong>¿Tienes esta misma prenda en otros colores o tonos?</strong>
-                      <span class="badge gray">Opcional</span>
-                    </div>
-                    <small>Si solo cambia el tono o color (por ejemplo: Marrón, Marrón chocolate, Camel, Negro o Vino), agrégalo aquí con sus propias fotos sin volver a llenar nombre, precio ni descripción.</small>
+          hasExtraColorsStep
+            ? `<div class="guided-step-foot">
+                <span class="guided-step-tip">Al subir la foto principal, pasa al Paso 6 para indicar si hay colores adicionales.</span>
+                <button type="button" class="button small secondary guided-advance-btn" data-guided-advance="photo">Listo, ir a Colores →</button>
+              </div>`
+            : ""
+        }
+      </section>
+
+      ${
+        hasExtraColorsStep
+          ? `<section class="field full guided-step-card extra-colors-step-card" data-guided-step="colors" id="extra-colors-panel">
+              <div class="guided-step-head">
+                <span class="guided-step-badge" data-step-badge="colors">Paso 6 de ${totalGuidedSteps}</span>
+                <h3>Colores adicionales</h3>
+                <span class="badge blue" style="margin-right:auto;">Obligatorio</span>
+                <span class="guided-step-state" data-step-state="colors">Pendiente</span>
+              </div>
+              <div class="extra-colors-box">
+                <div class="extra-colors-question-box" id="extra-colors-question-box">
+                  <div class="extra-colors-title-row">
+                    <strong>1. ¿El producto tiene colores adicionales? *</strong>
                   </div>
-                  <button type="button" class="button secondary extra-color-add-btn" id="btn-add-extra-color">
-                    ${icon("plus", 16)} Agregar otro color / tono con sus fotos
-                  </button>
+                  <small>Si eliges <strong>No</strong>, terminamos y bajamos directo a guardar. Si eliges <strong>Sí</strong>, podrás seleccionar los colores y subir sus fotos, sede, stock y SKU.</small>
+                  <div class="extra-choice-row" role="group" aria-label="¿El producto tiene colores adicionales?">
+                    <button type="button" class="extra-choice-btn ${extraColorsChoice === "yes" ? "is-selected" : ""}" id="btn-ec-choice-yes" data-ec-choice="yes" aria-pressed="${extraColorsChoice === "yes" ? "true" : "false"}">
+                      <span class="extra-choice-title">${icon("plus", 16)} Sí, tiene colores adicionales</span>
+                      <small>Elegir qué colores son y llenar fotos, sede, stock y SKU</small>
+                    </button>
+                    <button type="button" class="extra-choice-btn ${extraColorsChoice === "no" ? "is-selected" : ""}" id="btn-ec-choice-no" data-ec-choice="no" aria-pressed="${extraColorsChoice === "no" ? "true" : "false"}">
+                      <span class="extra-choice-title">${icon("check", 16)} No, solo el color principal</span>
+                      <small>Finalizar este paso y bajar automáticamente a guardar</small>
+                    </button>
+                  </div>
                 </div>
                 ${
                   existingSiblings.length
@@ -9338,11 +9449,42 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
                       </div>`
                     : ""
                 }
-                <div class="extra-colors-list" id="extra-colors-list"></div>
-              </div>`
-            : ""
-        }
-      </section>
+                <div class="extra-colors-details" id="extra-colors-details" ${extraColorsChoice === "yes" ? "" : "hidden"}>
+                  <div class="extra-colors-picker-stage" id="extra-colors-picker-stage">
+                    <div class="extra-colors-head">
+                      <div>
+                        <div class="extra-colors-title-row">
+                          <strong>2. ¿Cuáles colores adicionales tiene?</strong>
+                        </div>
+                        <small>Toca uno o varios colores de la paleta, o escribe otros tonos personalizados. Al elegir un color, bajará automáticamente a su tarjeta para cargar fotos, sede, stock y SKU.</small>
+                      </div>
+                      <button type="button" class="button secondary extra-color-add-btn" id="btn-add-extra-color">
+                        ${icon("plus", 16)} Agregar otro color / tono
+                      </button>
+                    </div>
+                    <div class="extra-color-picker-palette" id="extra-color-picker-palette" aria-label="Seleccionar colores adicionales">
+                      ${PRODUCT_COLOR_PALETTE.map((c) => `<button type="button" class="color-swatch-btn extra-palette-pick-btn" data-ec-pick-palette="${esc(c.name)}" data-ec-pick-hex="${esc(c.hex)}" title="Agregar ${esc(c.name)}">
+                        <span class="color-swatch-dot" style="background:${c.hex};"></span><small>${esc(c.name)}</small>
+                      </button>`).join("")}
+                    </div>
+                    <div class="extra-color-custom-row">
+                      <input type="text" id="extra-color-custom-input" maxlength="80" placeholder="¿Otro color? Escríbelo aquí (ej. Champagne, Palo Rosa, Verde Botella…)">
+                      <input type="color" id="extra-color-custom-hex" value="#6b3e26" title="Elegir tono exacto" aria-label="Tono del color personalizado">
+                      <button type="button" class="button primary" id="btn-add-custom-extra-color">
+                        ${icon("plus", 15)} Agregar este color
+                      </button>
+                    </div>
+                  </div>
+                  <div class="extra-colors-list" id="extra-colors-list"></div>
+                  <div class="guided-step-foot">
+                    <span class="guided-step-tip">Completa color, sede, stock, SKU y al menos 1 foto en cada tarjeta de color adicional.</span>
+                    <button type="button" class="button small secondary guided-advance-btn" data-guided-advance="colors">Listo, ir a Guardar →</button>
+                  </div>
+                </div>
+              </div>
+            </section>`
+          : ""
+      }
 
       <div class="field full web-visibility-box">
         <div class="web-visibility-head">
@@ -9599,6 +9741,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
       branchesVal,
       sizeVal,
       colorVal,
+      locationIdVal = primaryLocationId,
       barcodesVal = collectedBarcodes,
     }) => ({
       name: v.name.trim(),
@@ -9608,7 +9751,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
       cost_cents: costCents,
       original_price_cents: originalPriceCents,
       supplier_id: v.supplier_id || null,
-      location_id: primaryLocationId,
+      location_id: locationIdVal,
       quantity: qtyVal,
       branch_stocks: branchesVal,
       size: sizeVal,
@@ -9629,9 +9772,17 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
       }
     };
 
-    // Validate optional extra colors/shades with their own photos
+    // Validate mandatory extra colors step (Paso 6)
     const preparedExtraPayloads = [];
-    if (usesFashionSpecs && !isDraft && extraColorVariants.length > 0) {
+    if (hasExtraColorsStep) {
+      if (extraColorsChoice !== "yes" && extraColorsChoice !== "no") {
+        throw Error("ALERTA: Responde en el Paso 6 si el producto tiene colores adicionales (Sí o No).");
+      }
+      if (extraColorsChoice === "yes" && extraColorVariants.length === 0) {
+        throw Error("ALERTA: Elegiste «Sí» en colores adicionales. Selecciona al menos 1 color o cambia a «No».");
+      }
+    }
+    if (hasExtraColorsStep && extraColorsChoice === "yes" && extraColorVariants.length > 0) {
       const takenSkus = new Set(
         (state.products || []).map((item) => String(item?.sku || "").trim().toLowerCase()).filter(Boolean),
       );
@@ -9642,11 +9793,19 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
         if (!colName) {
           throw Error(`ALERTA: Escribe el nombre del color o tono en la variante adicional #${i + 1} (ej. Marrón), o quita esa tarjeta.`);
         }
+        const evLocId = activeLocations.some((l) => l.id === ev.location_id)
+          ? ev.location_id
+          : "";
+        if (!evLocId) {
+          throw Error(`ALERTA: Selecciona en qué sede está el color «${colName}».`);
+        }
         if (!Array.isArray(ev.photos) || ev.photos.length === 0) {
           throw Error(`ALERTA: Sube al menos 1 foto para el tono «${colName}» o quita esa tarjeta de color.`);
         }
         let evSku = String(ev.sku || "").trim();
-        if (!evSku) evSku = generateUniqueProductSku();
+        if (!evSku) {
+          throw Error(`ALERTA: Falta el código SKU para el color «${colName}».`);
+        }
         const evSkuKey = evSku.toLowerCase();
         if (takenSkus.has(evSkuKey)) {
           throw Error(`Código duplicado: el SKU "${evSku}" del tono «${colName}» ya está usado en otro producto o tono.`);
@@ -9655,7 +9814,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
         const evQty = Math.max(0, parseInt(ev.quantity ?? "1", 10) || 0);
         const evSize = String(ev.size || v.size || "Standard").trim() || "Standard";
         const evBranchStocks = activeLocations.map((loc) =>
-          loc.id === primaryLocationId
+          loc.id === evLocId
             ? { location_id: loc.id, enabled: true, quantity: evQty }
             : { location_id: loc.id, enabled: false, quantity: null },
         );
@@ -9666,6 +9825,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
             branchesVal: evBranchStocks,
             sizeVal: evSize,
             colorVal: colName,
+            locationIdVal: evLocId,
             barcodesVal: [],
           }),
           images: ev.photos.map((f) => ({
@@ -9868,7 +10028,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
   let guidedReady = false;
   let categoryConfirmed = Boolean(isEdit);
   let lastManualScrollAt = 0;
-  let prevGuidedDone = { name: false, category: false, price: false, stock: false, photo: false };
+  let prevGuidedDone = { name: false, category: false, price: false, stock: false, photo: false, colors: false };
   let guidedScrollTimer = null;
 
   function pulseGuidedStepCard(cardEl) {
@@ -9945,6 +10105,16 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
       const dz = $("#photo-upload-label", modalForm);
       if (dz && !dz.hasAttribute("tabindex")) dz.setAttribute("tabindex", "-1");
       dz?.focus?.({ preventScroll: true });
+    } else if (key === "colors") {
+      const targetEl = !extraColorsChoice
+        ? $("#btn-ec-choice-yes", modalForm)
+        : extraColorsChoice === "yes" && extraColorVariants.length === 0
+          ? $("#extra-color-custom-input", modalForm)
+          : $("#extra-colors-panel", modalForm);
+      if (targetEl && !targetEl.hasAttribute("tabindex") && targetEl.tagName === "SECTION") {
+        targetEl.setAttribute("tabindex", "-1");
+      }
+      targetEl?.focus?.({ preventScroll: true });
     }
   }
 
@@ -10095,6 +10265,36 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
       const noteEl = $("#prod-note", modalForm) || $("#web-note-inline", modalForm);
       return flashFieldAttention(noteEl?.closest(".field") || noteEl, noteEl);
     }
+    if (key === "extra_colors" || key === "colors") {
+      const panel = $("#extra-colors-panel", modalForm);
+      if (!extraColorsChoice) {
+        const qBox = $("#extra-colors-question-box", modalForm) || panel;
+        const yesBtn = $("#btn-ec-choice-yes", modalForm);
+        return flashFieldAttention(qBox, yesBtn || qBox);
+      }
+      if (extraColorsChoice === "yes" && extraColorVariants.length === 0) {
+        const picker = $("#extra-colors-picker-stage", modalForm) || panel;
+        const customInp = $("#extra-color-custom-input", modalForm);
+        return flashFieldAttention(picker, customInp || picker);
+      }
+      for (let i = 0; i < extraColorVariants.length; i++) {
+        const ev = extraColorVariants[i];
+        const card = modalForm.querySelector(`.extra-color-card[data-ec-idx="${i}"]`);
+        if (!String(ev.color || "").trim()) {
+          return flashFieldAttention(card || panel, card?.querySelector('[data-ec-field="color"]') || card || panel);
+        }
+        if (!String(ev.location_id || "").trim()) {
+          return flashFieldAttention(card || panel, card?.querySelector('[data-ec-field="location_id"]') || card || panel);
+        }
+        if (!String(ev.sku || "").trim()) {
+          return flashFieldAttention(card || panel, card?.querySelector('[data-ec-field="sku"]') || card || panel);
+        }
+        if (!Array.isArray(ev.photos) || ev.photos.length === 0) {
+          return flashFieldAttention(card || panel, card?.querySelector(".extra-color-photo-zone") || card || panel);
+        }
+      }
+      return flashFieldAttention(panel, panel);
+    }
   }
 
   function renderMissingAlertNotification(r, curSnap, reasonText = "") {
@@ -10173,6 +10373,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
     const minStockField = modalForm.querySelector("input[name=minimum_stock]")?.closest(".field");
     const branchSectionEl = modalForm.querySelector(".branch-stock-section");
     const photoField = $("#photo-upload-label", modalForm);
+    const extraColorsQuestionEl = $("#extra-colors-question-box", modalForm);
 
     if (modalValidationShown) {
       const allMap = Object.fromEntries([...r.requiredMissing, ...r.webMissing].map((x) => [x.key, x]));
@@ -10189,6 +10390,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
       syncAdjacentFieldHint(minStockField, allMap.minimum_stock?.hint || "");
       syncAdjacentFieldHint(branchSectionEl, (allMap.stock || allMap.stock_zero)?.hint || "");
       syncAdjacentFieldHint(photoField, allMap.photo?.hint || (curSnap.photos.length === 0 ? "ALERTA: Falta ingresar la foto" : ""));
+      syncAdjacentFieldHint(extraColorsQuestionEl, allMap.extra_colors?.hint || "");
       if (r.canSave && r.webMissing.length === 0) {
         const errEl = $("#form-error", modalForm);
         if (errEl && errEl.classList.contains("is-alert")) {
@@ -10210,6 +10412,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
       syncAdjacentFieldHint(minStockField, "");
       syncAdjacentFieldHint(branchSectionEl, "");
       syncAdjacentFieldHint(photoField, curSnap.photos.length === 0 ? "ALERTA: Falta ingresar la foto" : "");
+      syncAdjacentFieldHint(extraColorsQuestionEl, "");
     }
 
     readinessBar.textContent = "";
@@ -10334,7 +10537,9 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
         }
         const curSnap = collectWebPreviewSnapshot();
         const prog = computeGuidedProductProgress(curSnap);
-        const stepOrder = ["name", "category", "price", "stock", "photo"];
+        const stepOrder = hasExtraColorsStep
+          ? ["name", "category", "price", "stock", "photo", "colors"]
+          : ["name", "category", "price", "stock", "photo"];
         const curIdx = stepOrder.indexOf(fromKey);
         const nextAfter = stepOrder.slice(curIdx + 1).find((k) => !prog.steps.find((s) => s.key === k)?.done);
         const target = nextAfter || (prog.nextStep && prog.nextStep.key !== fromKey ? prog.nextStep.key : (prog.allComplete ? "submit" : stepOrder[curIdx + 1] || "submit"));
@@ -10962,15 +11167,23 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
     ).length;
 
     const photos = photoQueue.map((x) => x.displayUrl).filter(Boolean);
-    const extraVariants = extraColorVariants.map((ev) => ({
-      color: String(ev.color || "").trim(),
-      size: String(ev.size || "").trim(),
-      photos: (ev.photos || []).map((ph) => ph.displayUrl).filter(Boolean),
-    }));
+    const extraVariants = extraColorsChoice === "yes"
+      ? extraColorVariants.map((ev) => ({
+          color: String(ev.color || "").trim(),
+          size: String(ev.size || "").trim(),
+          location_id: String(ev.location_id || "").trim(),
+          quantity: String(ev.quantity ?? "").trim(),
+          sku: String(ev.sku || "").trim(),
+          photos: (ev.photos || []).map((ph) => ph.displayUrl).filter(Boolean),
+        }))
+      : [];
 
     return {
       enforceStep1Details: true,
       requireFashionSpecs: usesFashionSpecs,
+      hasExtraColorsStep,
+      requireExtraColorsChoice: hasExtraColorsStep,
+      extraColorsChoice,
       name: modalForm.querySelector("input[name=name]")?.value || "",
       sku: String($("#prod-sku", modalForm)?.value ?? (isSkuLocked ? p?.sku : "") ?? ""),
       costRaw: String(modalForm.querySelector("input[name=cost]")?.value ?? ""),
@@ -11304,6 +11517,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
 
     const curBarcodeRows = document.querySelectorAll("#barcode-list .barcode-row");
     if (curBarcodeRows.length !== nonBranchBarcodes.length) return true;
+    if (hasExtraColorsStep && (extraColorVariants.length > 0 || (!isEdit && extraColorsChoice !== null))) return true;
 
     return false;
   };
@@ -11706,9 +11920,26 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
   $("#dialog")?.addEventListener("close", cleanupProdDrop, { once: true });
   syncFashionChipStates();
 
-  // 9.C Tonos / colores adicionales con sus propias fotos dentro del mismo panel
+  // 9.C Paso 6 Obligatorio: Colores adicionales (Sí/No -> Cuáles -> Detalle por color con sede, stock, SKU y fotos)
   const extraColorsListEl = $("#extra-colors-list", modalForm);
+  const extraColorsDetailsEl = $("#extra-colors-details", modalForm);
+  const extraColorsPickerStageEl = $("#extra-colors-picker-stage", modalForm);
+  const extraColorsPaletteEl = $("#extra-color-picker-palette", modalForm);
+  const extraCustomInputEl = $("#extra-color-custom-input", modalForm);
+  const extraCustomHexEl = $("#extra-color-custom-hex", modalForm);
+  const addCustomExtraColorBtn = $("#btn-add-custom-extra-color", modalForm);
   const addExtraColorBtn = $("#btn-add-extra-color", modalForm);
+  const choiceYesBtn = $("#btn-ec-choice-yes", modalForm);
+  const choiceNoBtn = $("#btn-ec-choice-no", modalForm);
+
+  const resolveDefaultExtraLocationId = () => {
+    const firstCheckedCard = modalForm?.querySelector(".branch-stock-card .branch-check:checked")?.closest(".branch-stock-card");
+    const firstCheckedLoc = firstCheckedCard?.dataset?.locationId;
+    if (firstCheckedLoc && activeLocations.some((l) => l.id === firstCheckedLoc)) return firstCheckedLoc;
+    if (selectedLocationId && activeLocations.some((l) => l.id === selectedLocationId)) return selectedLocationId;
+    return activeLocations.find((l) => l.is_default)?.id || activeLocations[0]?.id || "location-main";
+  };
+
   const generateExtraVariantSku = () => {
     const taken = new Set(
       (state.products || []).map((item) => String(item?.sku || "").trim().toUpperCase()).filter(Boolean),
@@ -11719,6 +11950,46 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
       if (ev.sku) taken.add(String(ev.sku).trim().toUpperCase());
     }
     return generateRandom4DigitSku(taken);
+  };
+
+  const syncExtraColorsPaletteChips = () => {
+    if (!extraColorsPaletteEl) return;
+    const activeNames = new Set(
+      extraColorVariants.map((ev) => String(ev.color || "").trim().toLowerCase()).filter(Boolean),
+    );
+    extraColorsPaletteEl.querySelectorAll("[data-ec-pick-palette]").forEach((btn) => {
+      const picked = activeNames.has(String(btn.dataset.ecPickPalette || "").trim().toLowerCase());
+      btn.classList.toggle("is-selected", picked);
+      btn.setAttribute("aria-pressed", String(picked));
+    });
+  };
+
+  const isExtraVariantComplete = (ev) =>
+    Boolean(
+      ev &&
+      String(ev.color || "").trim() &&
+      String(ev.location_id || "").trim() &&
+      String(ev.sku || "").trim() &&
+      Array.isArray(ev.photos) &&
+      ev.photos.length > 0,
+    );
+
+  const maybeAutoAdvanceFromExtraColors = () => {
+    if (!guidedAutoScroll || !guidedReady || extraColorsChoice !== "yes") return;
+    const firstIncompleteIdx = extraColorVariants.findIndex((ev) => !isExtraVariantComplete(ev));
+    if (firstIncompleteIdx >= 0) {
+      const card = extraColorsListEl?.querySelector(`.extra-color-card[data-ec-idx="${firstIncompleteIdx}"]`);
+      if (card) {
+        scrollModalToElement(card);
+        pulseGuidedStepCard(card);
+      }
+      return;
+    }
+    if (extraColorVariants.length > 0) {
+      const snapNow = collectWebPreviewSnapshot();
+      prevGuidedDone.colors = true;
+      scheduleGuidedAdvance(snapNow, "colors");
+    }
   };
 
   const addFilesToExtraVariant = async (ecIdx, filesList) => {
@@ -11739,6 +12010,9 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
       }
       renderExtraColorVariants();
       renderWebPreview();
+      if (isExtraVariantComplete(target)) {
+        requestAnimationFrame(() => maybeAutoAdvanceFromExtraColors());
+      }
     } catch (err) {
       if (errEl) errEl.textContent = err.message;
       else toast(err.message);
@@ -11746,24 +12020,31 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
   };
 
   function renderExtraColorVariants() {
+    syncExtraColorsPaletteChips();
     if (!extraColorsListEl) return;
     if (!extraColorVariants.length) {
-      extraColorsListEl.innerHTML = "";
+      extraColorsListEl.innerHTML = `<div class="extra-colors-empty-hint">Selecciona uno o varios colores arriba (o escribe uno personalizado) para llenar su sede, stock, SKU y fotos.</div>`;
       return;
     }
     extraColorsListEl.innerHTML = extraColorVariants
       .map((ev, idx) => {
         const dotHex = ev.color ? resolveColorHex(ev.color) : ev.hex || "#6b3e26";
-        return `<article class="extra-color-card" data-ec-idx="${idx}" data-card-drop-idx="ec-${idx}">
+        const curLocId = activeLocations.some((l) => l.id === ev.location_id)
+          ? ev.location_id
+          : resolveDefaultExtraLocationId();
+        if (ev.location_id !== curLocId) ev.location_id = curLocId;
+        const cardReady = isExtraVariantComplete(ev);
+        return `<article class="extra-color-card ${cardReady ? "is-complete" : ""}" data-ec-idx="${idx}" data-card-drop-idx="ec-${idx}">
           <div class="extra-color-card-head">
             <div class="extra-color-card-title">
               <span class="color-swatch-dot" style="background:${esc(dotHex)};"></span>
-              <strong>Tono / Color adicional #${idx + 1}${ev.color ? " · " + esc(ev.color) : ""}</strong>
+              <strong>Color adicional #${idx + 1}${ev.color ? " · " + esc(ev.color) : ""}</strong>
+              <span class="badge ${cardReady ? "stock-green" : "orange"}">${cardReady ? "Listo" : "Completa datos y foto"}</span>
             </div>
             <button type="button" class="button small danger" data-ec-remove="${idx}">${icon("close", 13)} Quitar color</button>
           </div>
-          <div class="extra-color-palette-mini" aria-label="Colores sugeridos para este tono">
-            ${PRODUCT_COLOR_PALETTE.slice(0, 10)
+          <div class="extra-color-palette-mini" aria-label="Cambiar tono rápido">
+            ${PRODUCT_COLOR_PALETTE.slice(0, 12)
               .map((c) => {
                 const isPicked = String(ev.color || "").trim().toLowerCase() === c.name.toLowerCase();
                 return `<button type="button" class="color-swatch-btn ${isPicked ? "is-selected" : ""}" data-ec-quick-color="${esc(c.name)}" data-ec-idx="${idx}" title="${esc(c.name)}">
@@ -11772,11 +12053,11 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
               })
               .join("")}
           </div>
-          <div class="extra-color-fields">
+          <div class="extra-color-fields extra-color-fields--row1">
             <label class="field">
-              <span>Nombre del color o tono</span>
+              <span>Nombre del color o tono *</span>
               <div class="color-input-with-picker">
-                <input type="text" data-ec-field="color" data-ec-idx="${idx}" value="${esc(ev.color)}" maxlength="80" placeholder="Ej. Marrón chocolate, Marrón claro, Camel…">
+                <input type="text" data-ec-field="color" data-ec-idx="${idx}" value="${esc(ev.color)}" maxlength="80" placeholder="Ej. Marrón chocolate, Camel, Rosado…">
                 <input type="color" data-ec-field="hex" data-ec-idx="${idx}" value="${esc(ev.hex || "#6b3e26")}" title="Elegir tono exacto">
               </div>
             </label>
@@ -11784,8 +12065,18 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
               <span>Talla</span>
               <input type="text" data-ec-field="size" data-ec-idx="${idx}" value="${esc(ev.size)}" maxlength="60" placeholder="Ej. Standard, S, M…">
             </label>
+          </div>
+          <div class="extra-color-fields extra-color-fields--row2">
             <label class="field">
-              <span>Stock en sede principal</span>
+              <span>¿En qué sede está? *</span>
+              <select data-ec-field="location_id" data-ec-idx="${idx}" aria-label="Sede para este color">
+                ${activeLocations
+                  .map((loc) => `<option value="${esc(loc.id)}" ${loc.id === curLocId ? "selected" : ""}>${esc(loc.name)}${loc.is_default ? " (Principal)" : ""}</option>`)
+                  .join("")}
+              </select>
+            </label>
+            <label class="field">
+              <span>Stock en esta sede *</span>
               <div class="qty-stepper-wrap qty-stepper-wrap--compact">
                 <button type="button" class="qty-stepper-btn" data-ec-qty-step="-1" data-ec-idx="${idx}" aria-label="Restar 1 unidad">−</button>
                 <input type="number" data-ec-field="quantity" data-ec-idx="${idx}" min="0" step="1" value="${esc(ev.quantity)}">
@@ -11793,8 +12084,8 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
               </div>
             </label>
             <label class="field">
-              <span>Código SKU</span>
-              <input type="text" data-ec-field="sku" data-ec-idx="${idx}" value="${esc(ev.sku)}" maxlength="80" placeholder="Automático">
+              <span>Código SKU *</span>
+              <input type="text" data-ec-field="sku" data-ec-idx="${idx}" value="${esc(ev.sku)}" maxlength="80" placeholder="Ej. 4582">
             </label>
           </div>
           <div class="extra-color-photo-zone">
@@ -11827,29 +12118,125 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
       .join("");
   }
 
-  if (addExtraColorBtn) {
-    addExtraColorBtn.onclick = () => {
-      const firstCheckedQty = document.querySelector(".branch-stock-card .branch-check:checked")
-        ?.closest(".branch-stock-card")
-        ?.querySelector(".branch-qty-input")?.value?.trim();
-      const mainSizeVal = String(sizeInput?.value || "Standard").trim() || "Standard";
-      extraColorVariants.push({
-        id: `ec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        color: "",
-        hex: "#6b3e26",
-        size: mainSizeVal,
-        quantity: firstCheckedQty && firstCheckedQty !== "" ? firstCheckedQty : "1",
-        sku: generateExtraVariantSku(),
-        photos: [],
-      });
+  const createExtraColorVariant = ({ color = "", hex = "" } = {}) => {
+    const firstCheckedQty = document.querySelector(".branch-stock-card .branch-check:checked")
+      ?.closest(".branch-stock-card")
+      ?.querySelector(".branch-qty-input")?.value?.trim();
+    const mainSizeVal = String(sizeInput?.value || "Standard").trim() || "Standard";
+    const resolvedHex = hex || (color ? resolveColorHex(color) : "#6b3e26");
+    extraColorVariants.push({
+      id: `ec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      color: String(color || "").trim(),
+      hex: resolvedHex.startsWith("#") ? resolvedHex : "#6b3e26",
+      size: mainSizeVal,
+      location_id: resolveDefaultExtraLocationId(),
+      quantity: firstCheckedQty && firstCheckedQty !== "" ? firstCheckedQty : "1",
+      sku: generateExtraVariantSku(),
+      photos: [],
+    });
+    renderExtraColorVariants();
+    renderWebPreview();
+    requestAnimationFrame(() => {
+      const idx = extraColorVariants.length - 1;
+      const lastCard = extraColorsListEl?.querySelector(`.extra-color-card[data-ec-idx="${idx}"]`);
+      if (lastCard) {
+        scrollModalToElement(lastCard);
+        pulseGuidedStepCard(lastCard);
+      }
+      const focusTarget = color
+        ? lastCard?.querySelector('select[data-ec-field="location_id"]')
+        : lastCard?.querySelector('input[data-ec-field="color"]');
+      focusTarget?.focus?.({ preventScroll: true });
+    });
+  };
+
+  const applyExtraColorsChoice = (choice) => {
+    extraColorsChoice = choice;
+    if (choiceYesBtn) {
+      choiceYesBtn.classList.toggle("is-selected", choice === "yes");
+      choiceYesBtn.setAttribute("aria-pressed", String(choice === "yes"));
+    }
+    if (choiceNoBtn) {
+      choiceNoBtn.classList.toggle("is-selected", choice === "no");
+      choiceNoBtn.setAttribute("aria-pressed", String(choice === "no"));
+    }
+    if (extraColorsDetailsEl) {
+      extraColorsDetailsEl.hidden = choice !== "yes";
+    }
+    if (choice === "yes") {
       renderExtraColorVariants();
       renderWebPreview();
       requestAnimationFrame(() => {
-        const lastInput = extraColorsListEl?.querySelector(`.extra-color-card[data-ec-idx="${extraColorVariants.length - 1}"] input[data-ec-field="color"]`);
-        lastInput?.focus?.();
-        lastInput?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+        if (extraColorsPickerStageEl) {
+          scrollModalToElement(extraColorsPickerStageEl);
+          pulseGuidedStepCard(extraColorsPickerStageEl);
+        }
       });
+      return;
+    }
+    // choice === "no": termina el proceso de colores y auto-baja a guardar
+    renderWebPreview();
+    const afterNoSnap = collectWebPreviewSnapshot();
+    const afterNoProg = computeGuidedProductProgress(afterNoSnap);
+    prevGuidedDone.colors = true;
+    const nextTarget = afterNoProg.allComplete ? "submit" : (afterNoProg.nextStep?.key || "submit");
+    clearTimeout(guidedScrollTimer);
+    guidedScrollTimer = setTimeout(() => {
+      if (!modalForm?.isConnected) return;
+      scrollToGuidedTarget(nextTarget, nextTarget !== "submit" && nextTarget !== "photo");
+    }, 90);
+  };
+
+  if (choiceYesBtn) choiceYesBtn.onclick = () => applyExtraColorsChoice("yes");
+  if (choiceNoBtn) choiceNoBtn.onclick = () => applyExtraColorsChoice("no");
+
+  if (extraColorsPaletteEl) {
+    extraColorsPaletteEl.onclick = (e) => {
+      const btn = e.target.closest("[data-ec-pick-palette]");
+      if (!btn) return;
+      const colName = String(btn.dataset.ecPickPalette || "").trim();
+      const colHex = String(btn.dataset.ecPickHex || "").trim();
+      if (!colName) return;
+      const existingIdx = extraColorVariants.findIndex(
+        (ev) => String(ev.color || "").trim().toLowerCase() === colName.toLowerCase(),
+      );
+      if (existingIdx >= 0) {
+        const card = extraColorsListEl?.querySelector(`.extra-color-card[data-ec-idx="${existingIdx}"]`);
+        if (card) {
+          scrollModalToElement(card);
+          pulseGuidedStepCard(card);
+        }
+        return;
+      }
+      createExtraColorVariant({ color: colName, hex: colHex });
     };
+  }
+
+  const addCustomColorFromInput = () => {
+    const rawName = String(extraCustomInputEl?.value || "").trim();
+    if (!rawName) {
+      toast("Escribe el nombre del color personalizado antes de agregarlo");
+      extraCustomInputEl?.focus?.();
+      return;
+    }
+    const rawHex = String(extraCustomHexEl?.value || "").trim();
+    if (extraCustomInputEl) extraCustomInputEl.value = "";
+    createExtraColorVariant({ color: rawName, hex: rawHex });
+  };
+  if (addCustomExtraColorBtn) addCustomExtraColorBtn.onclick = addCustomColorFromInput;
+  if (extraCustomInputEl) {
+    extraCustomInputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        addCustomColorFromInput();
+      }
+    });
+  }
+  if (addExtraColorBtn) {
+    addExtraColorBtn.onclick = () => createExtraColorVariant({});
+  }
+  if (hasExtraColorsStep && extraColorsChoice === "yes") {
+    renderExtraColorVariants();
   }
 
   modalForm?.querySelectorAll("[data-open-sibling-sku]").forEach((btn) => {
@@ -11904,6 +12291,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
           const cur = Math.max(0, parseInt(extraColorVariants[ecIdx].quantity || "0", 10) || 0);
           extraColorVariants[ecIdx].quantity = String(Math.max(0, cur + delta));
           renderExtraColorVariants();
+          renderWebPreview();
         }
       }
     };
@@ -11921,9 +12309,21 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
       } else {
         extraColorVariants[ecIdx][fieldKey] = inp.value;
       }
-      if (fieldKey === "color" || fieldKey === "size") renderWebPreview();
+      syncExtraColorsPaletteChips();
+      renderWebPreview();
     };
     extraColorsListEl.onchange = async (e) => {
+      const fieldEl = e.target.closest("[data-ec-field]");
+      if (fieldEl) {
+        const ecIdx = Number(fieldEl.dataset.ecIdx);
+        const fieldKey = fieldEl.dataset.ecField;
+        if (extraColorVariants[ecIdx] && fieldKey) {
+          extraColorVariants[ecIdx][fieldKey] = fieldEl.value;
+          renderExtraColorVariants();
+          renderWebPreview();
+        }
+        return;
+      }
       const fileEl = e.target.closest("[data-ec-file]");
       if (!fileEl) return;
       const ecIdx = Number(fileEl.dataset.ecFile);

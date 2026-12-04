@@ -4937,8 +4937,8 @@ tbody tr,
    Senior-Friendly Guided Product Modal (Paso a Paso con Auto-Avance)
    ========================================================================== */
 dialog:has(.prod-guided-flow) {
-  width: min(1060px, calc(100vw - 32px));
-  max-width: calc(100vw - 32px);
+  width: min(1180px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
   overflow-x: hidden;
 }
 .step1-mandatory-grid {
@@ -7749,16 +7749,118 @@ dialog:has(.video-tutorial-dialog) {
 }
 
 /* ============================================================================
- * Variantes de Colores / Tonos con Foto Propia en el Modal de Producto
+ * Variantes de Colores / Tonos con Foto Propia en el Modal de Producto (Paso 6)
  * ============================================================================ */
-.extra-colors-box {
-  margin-top: 14px;
-  padding: 14px 16px;
-  border-radius: 12px;
+.extra-colors-step-card .extra-colors-box {
+  margin-top: 6px;
+  padding: 18px 20px;
+  border-radius: 14px;
   border: 1.5px dashed #167e70;
   background: #f4fbf8;
   display: grid;
+  gap: 16px;
+}
+.extra-colors-question-box {
+  display: grid;
+  gap: 8px;
+}
+.extra-colors-question-box > small {
+  color: #3a5a4f;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.extra-choice-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 6px;
+}
+.extra-choice-btn {
+  display: grid;
+  gap: 5px;
+  text-align: left;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 2px solid #c7ddd3;
+  background: #ffffff;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+.extra-choice-btn:hover {
+  border-color: #167e70;
+  background: #f7fdfb;
+}
+.extra-choice-btn.is-selected {
+  border-color: #167e70;
+  background: #e8f7f1;
+  box-shadow: 0 0 0 3px rgba(22, 126, 112, 0.16);
+}
+.extra-choice-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0e2c23;
+}
+.extra-choice-btn small {
+  font-size: 12.5px;
+  color: #426156;
+  line-height: 1.35;
+}
+.extra-colors-details {
+  display: grid;
+  gap: 16px;
+  padding-top: 14px;
+  border-top: 1.5px solid #d5e8df;
+}
+.extra-colors-details[hidden] {
+  display: none;
+}
+.extra-colors-picker-stage {
+  background: #ffffff;
+  border: 1.5px solid #cde2d8;
+  border-radius: 12px;
+  padding: 16px 18px;
+  display: grid;
   gap: 12px;
+}
+.extra-color-picker-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.extra-palette-pick-btn {
+  padding: 7px 12px !important;
+  font-size: 13px !important;
+}
+.extra-color-custom-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px auto;
+  gap: 10px;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid #e6f0eb;
+}
+.extra-color-custom-row input[type="text"] {
+  min-height: 44px;
+}
+.extra-color-custom-row input[type="color"] {
+  width: 52px;
+  height: 44px;
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid #c9dcd3;
+  background: #fff;
+  cursor: pointer;
+}
+.extra-colors-empty-hint {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1.5px dashed #bfd8cc;
+  color: #405e53;
+  font-size: 13px;
 }
 .extra-colors-head {
   display: flex;
@@ -7770,9 +7872,9 @@ dialog:has(.video-tutorial-dialog) {
 .extra-colors-head small {
   display: block;
   color: #426156;
-  font-size: 12px;
-  line-height: 1.4;
-  max-width: 620px;
+  font-size: 13px;
+  line-height: 1.45;
+  max-width: 680px;
 }
 .extra-colors-title-row {
   display: flex;
@@ -7781,7 +7883,7 @@ dialog:has(.video-tutorial-dialog) {
   margin-bottom: 4px;
 }
 .extra-colors-title-row strong {
-  font-size: 14px;
+  font-size: 15px;
   color: #0e2c23;
 }
 .extra-color-add-btn {
@@ -7828,15 +7930,19 @@ dialog:has(.video-tutorial-dialog) {
 }
 .extra-colors-list {
   display: grid;
-  gap: 12px;
+  gap: 16px;
 }
 .extra-color-card {
   background: #ffffff;
   border: 1.5px solid #c7ddd3;
-  border-radius: 10px;
-  padding: 14px;
+  border-radius: 12px;
+  padding: 18px 20px;
   display: grid;
-  gap: 10px;
+  gap: 14px;
+}
+.extra-color-card.is-complete {
+  border-color: #167e70;
+  box-shadow: 0 2px 10px rgba(22, 126, 112, 0.08);
 }
 .extra-color-card-head {
   display: flex;
@@ -7849,7 +7955,7 @@ dialog:has(.video-tutorial-dialog) {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 13.5px;
+  font-size: 14.5px;
   color: #102e25;
 }
 .extra-color-palette-mini {
@@ -7859,21 +7965,31 @@ dialog:has(.video-tutorial-dialog) {
 }
 .extra-color-fields {
   display: grid;
-  grid-template-columns: 1.4fr 0.8fr 1fr 0.8fr;
-  gap: 10px;
+  gap: 14px;
   align-items: end;
 }
+.extra-color-fields--row1 {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+}
+.extra-color-fields--row2 {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+.extra-color-fields select,
+.extra-color-fields input[type="text"],
+.extra-color-fields input[type="number"] {
+  min-height: 44px;
+}
 .extra-color-photo-zone {
-  padding-top: 8px;
+  padding-top: 12px;
   border-top: 1px solid #e7efeb;
   display: grid;
-  gap: 8px;
+  gap: 10px;
 }
 .extra-color-photo-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 .extra-color-thumbs {
   display: flex;
@@ -7882,7 +7998,7 @@ dialog:has(.video-tutorial-dialog) {
 }
 .extra-color-thumb {
   position: relative;
-  width: 78px;
+  width: 86px;
   border-radius: 8px;
   border: 1px solid #d4e2db;
   background: #fff;
@@ -7892,26 +8008,29 @@ dialog:has(.video-tutorial-dialog) {
 }
 .extra-color-thumb img {
   width: 100%;
-  height: 76px;
+  height: 84px;
   object-fit: cover;
   border-radius: 6px;
 }
 .extra-color-empty-photo {
-  padding: 10px 12px;
+  padding: 12px 14px;
   border-radius: 8px;
   background: #fbfcfc;
-  border: 1px dashed #cbd9d3;
-  font-size: 12px;
+  border: 1.5px dashed #cbd9d3;
+  font-size: 13px;
   color: #546e64;
 }
 @media (max-width: 780px) {
-  .extra-color-fields {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-@media (max-width: 520px) {
-  .extra-color-fields {
+  .extra-choice-row,
+  .extra-color-fields--row1,
+  .extra-color-fields--row2 {
     grid-template-columns: 1fr;
+  }
+  .extra-color-custom-row {
+    grid-template-columns: minmax(0, 1fr) 52px;
+  }
+  .extra-color-custom-row button {
+    grid-column: 1 / -1;
   }
 }
 

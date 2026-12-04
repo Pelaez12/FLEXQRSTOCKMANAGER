@@ -2824,16 +2824,90 @@ test("Separados y Créditos: reserva stock por sede, oculta de la web la última
   }
 });
 
-test("Modal de producto incluye panel opcional #extra-colors-panel en Paso 5 y paleta Marrón", () => {
+test("Modal de producto incluye Paso 6 obligatorio #extra-colors-panel (Sí/No, paleta, otro color, sede desplegable, stock, SKU, fotos)", () => {
   const appJs = readFileSync(new URL("app/app.js", root), "utf8");
   const photoStepStart = appJs.indexOf('data-guided-step="photo"');
+  const colorStepStart = appJs.indexOf('data-guided-step="colors"');
   const webBoxStart = appJs.indexOf('class="field full web-visibility-box"');
   const extraIdx = appJs.indexOf('id="extra-colors-panel"');
-  assert.ok(photoStepStart > 0 && webBoxStart > photoStepStart);
+  assert.ok(photoStepStart > 0 && colorStepStart > photoStepStart && webBoxStart > colorStepStart);
   assert.ok(extraIdx > photoStepStart && extraIdx < webBoxStart);
   assert.match(appJs, /name:\s*"Marrón"/);
+  assert.match(appJs, /id="btn-ec-choice-yes"/);
+  assert.match(appJs, /id="btn-ec-choice-no"/);
+  assert.match(appJs, /id="extra-color-picker-palette"/);
+  assert.match(appJs, /id="extra-color-custom-input"/);
   assert.match(appJs, /id="btn-add-extra-color"/);
   assert.match(appJs, /data-ec-field="color"/);
+  assert.match(appJs, /<select data-ec-field="location_id"/);
+  assert.doesNotMatch(appJs, /<span>Stock en sede principal<\/span>/);
+
+  const fnStart = appJs.indexOf("function analyzeProductReadiness(");
+  const fnEnd = appJs.indexOf("function syncAdjacentFieldHint(");
+  const sandbox = {};
+  vm.runInNewContext(appJs.slice(fnStart, fnEnd), sandbox);
+
+  const baseSnap = {
+    enforceStep1Details: true,
+    requireFashionSpecs: true,
+    hasExtraColorsStep: true,
+    requireExtraColorsChoice: true,
+    name: "Vestido Gala",
+    sku: "4501",
+    costRaw: "95.00",
+    size: "S",
+    color: "Negro",
+    supplierId: "sup-1",
+    supplierRating: "3",
+    note: "Vestido largo satinado.",
+    category: "Vestidos largos",
+    priceRaw: "249.00",
+    minimumStockRaw: "2",
+    countedBranches: 1,
+    hasAnyStock: true,
+    inWebCat: true,
+    wantWeb: true,
+    photos: ["data:image/webp;base64,AAA"],
+  };
+
+  // 1. Sin responder Sí/No bloquea guardado y deja Paso 6 pendiente
+  const rUnanswered = sandbox.analyzeProductReadiness({ ...baseSnap, extraColorsChoice: null, extraVariants: [] });
+  assert.equal(rUnanswered.canSave, false);
+  assert.ok(rUnanswered.requiredMissing.some((m) => m.key === "extra_colors"));
+  const pUnanswered = sandbox.computeGuidedProductProgress({ ...baseSnap, extraColorsChoice: null, extraVariants: [] });
+  assert.equal(pUnanswered.totalSteps, 6);
+  assert.equal(pUnanswered.nextStep?.key, "colors");
+
+  // 2. Responder "no" completa Paso 6 (6/6) y habilita guardar
+  const rNo = sandbox.analyzeProductReadiness({ ...baseSnap, extraColorsChoice: "no", extraVariants: [] });
+  assert.equal(rNo.canSave, true);
+  assert.equal(rNo.extraColorsComplete, true);
+  const pNo = sandbox.computeGuidedProductProgress({ ...baseSnap, extraColorsChoice: "no", extraVariants: [] });
+  assert.equal(pNo.allComplete, true);
+  assert.equal(pNo.completedCount, 6);
+
+  // 3. Responder "yes" sin fotos o sede bloquea; con color+sede+sku+foto pasa 6/6
+  const rYesMissing = sandbox.analyzeProductReadiness({
+    ...baseSnap,
+    extraColorsChoice: "yes",
+    extraVariants: [{ color: "Rosado", location_id: "loc-2", sku: "4582", photos: [] }],
+  });
+  assert.equal(rYesMissing.canSave, false);
+  assert.ok(rYesMissing.requiredMissing.some((m) => m.key === "extra_colors"));
+
+  const rYesReady = sandbox.analyzeProductReadiness({
+    ...baseSnap,
+    extraColorsChoice: "yes",
+    extraVariants: [{ color: "Rosado", location_id: "loc-2", sku: "4582", photos: ["data:image/webp;base64,BBB"] }],
+  });
+  assert.equal(rYesReady.canSave, true);
+  assert.equal(rYesReady.extraColorsComplete, true);
+  const pYesReady = sandbox.computeGuidedProductProgress({
+    ...baseSnap,
+    extraColorsChoice: "yes",
+    extraVariants: [{ color: "Rosado", location_id: "loc-2", sku: "4582", photos: ["data:image/webp;base64,BBB"] }],
+  });
+  assert.equal(pYesReady.allComplete, true);
 });
 
 test("Detector Anti-Estafas Yape/Interbank/BBVA: horario laboral Lima, Modo Privado, GPS por sede, RBAC y anti doble uso", async () => {

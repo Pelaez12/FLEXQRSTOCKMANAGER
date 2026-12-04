@@ -72,7 +72,7 @@ test("sin emojis, logos oficiales PNG (sin SVG de marca), modal horizontal y red
   assert.match(pages, /creator-side-rail/);
 
   // Horizontal product modal CSS (with zero horizontal overflow on validation hints)
-  assert.match(css, /width: min\(1060px,/);
+  assert.match(css, /width: min\(1180px,/);
   assert.match(css, /\.step1-row-specs/);
   assert.match(css, /minmax\(0, 1\.55fr\)/);
   assert.match(css, /\.field-inline-hint[\s\S]*white-space: normal;/);
