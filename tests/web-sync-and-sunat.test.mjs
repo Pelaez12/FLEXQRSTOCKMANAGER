@@ -2040,7 +2040,7 @@ test("Landing page pública renovada: botón primera vez, demo SVG de 4 ítems, 
 });
 
 
-test("Paso 1 del modal de productos incluye SKU, costo, talla, color, proveedor, calificación (1-3) y descripción como obligatorios", () => {
+test("Paso 1 del modal de productos incluye SKU, costo, talla, color, proveedor y calificación (1-3) obligatorios, y descripción web opcional", () => {
   const appJs = readFileSync(new URL("app/app.js", root), "utf8");
 
   // 1. Verificar estructuralmente que todos los campos están dentro de Paso 1 (data-guided-step="name") y NO en #prod-optional-details
@@ -2065,6 +2065,8 @@ test("Paso 1 del modal de productos incluye SKU, costo, talla, color, proveedor,
     assert.ok(step1Html.includes(marker), `Debe estar en Paso 1: ${marker}`);
     assert.equal(optHtml.includes(marker), false, `No debe quedar en opcionales: ${marker}`);
   }
+  assert.ok(step1Html.includes("Descripción detallada para la tienda web (opcional)"));
+  assert.equal(step1Html.includes('id="prod-note" rows="3" maxlength="1000" required'), false);
 
   // 2. Evaluar analyzeProductReadiness con enforceStep1Details=true
   const fnStart = appJs.indexOf("function analyzeProductReadiness(");
@@ -2096,8 +2098,32 @@ test("Paso 1 del modal de productos incluye SKU, costo, talla, color, proveedor,
   assert.equal(missingStep1.step1Complete, false);
   assert.equal(
     missingStep1.requiredMissing.map((x) => x.key).join(","),
-    "sku,cost,size,color,supplier,supplier_rating,note",
+    "sku,cost,size,color,supplier,supplier_rating",
   );
+
+  const completeWithoutNote = sandbox.analyzeProductReadiness({
+    enforceStep1Details: true,
+    name: "Vestido Gala",
+    sku: "1636",
+    costRaw: "120.00",
+    size: "M",
+    color: "Esmeralda",
+    supplierId: "sup-1",
+    supplierRating: "3",
+    note: "",
+    category: "Vestidos largos de gala",
+    priceRaw: "299.00",
+    minimumStockRaw: "2",
+    countedBranches: 1,
+    hasAnyStock: true,
+    inWebCat: true,
+    wantWeb: true,
+    photos: ["https://cdn.example/1.webp"],
+  });
+  assert.equal(completeWithoutNote.canSave, true);
+  assert.equal(completeWithoutNote.step1Complete, true);
+  assert.equal(completeWithoutNote.requiredMissing.length, 0);
+  assert.ok(completeWithoutNote.optionalTips.some((x) => x.key === "note"));
 
   const completeStep1 = sandbox.analyzeProductReadiness({
     enforceStep1Details: true,

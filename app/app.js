@@ -597,7 +597,7 @@ function analyzeProductReadiness(snap = {}) {
   const hasColor = !enforceStep1Details || !requireFashionSpecs || colorStr.length > 0;
   const hasSupplier = !enforceStep1Details || supplierIdStr.length > 0;
   const hasSupplierRating = !enforceStep1Details || (Number.isInteger(supplierRatingNum) && supplierRatingNum >= 1 && supplierRatingNum <= 3);
-  const hasNote = !enforceStep1Details || note.length > 0;
+  const hasNote = note.length > 0;
   const hasCategory = category.length > 0;
   const hasValidPrice = priceStr !== "" && /^\d+(\.\d{1,2})?$/.test(priceStr);
   const hasMinimumStock = !hasMinStockProp || (minStockStr !== "" && /^\d+$/.test(minStockStr));
@@ -657,14 +657,6 @@ function analyzeProductReadiness(snap = {}) {
       label: "Calificación del proveedor (1 al 3)",
       hint: "ALERTA: Te falta calificar al proveedor (1 al 3)",
       chipLabel: "ALERTA: Te falta calificación proveedor",
-    });
-  }
-  if (!hasNote) {
-    requiredMissing.push({
-      key: "note",
-      label: "Descripción detallada para la tienda web",
-      hint: "ALERTA: Te falta ingresar la descripción detallada",
-      chipLabel: "ALERTA: Te falta descripción",
     });
   }
   if (!hasCategory) {
@@ -792,7 +784,7 @@ function analyzeProductReadiness(snap = {}) {
   }
 
   const optionalTips = [];
-  if (!enforceStep1Details && inWebCat && wantWeb && !note) {
+  if (inWebCat && wantWeb && !note) {
     optionalTips.push({
       key: "note",
       label: "Agregar descripción para clientas (opcional)",
@@ -808,8 +800,7 @@ function analyzeProductReadiness(snap = {}) {
     hasSize &&
     hasColor &&
     hasSupplier &&
-    hasSupplierRating &&
-    hasNote;
+    hasSupplierRating;
 
   const canSave = requiredMissing.length === 0;
   const canPublishNow = canSave && inWebCat && wantWeb && photos.length > 0 && hasAnyStock;
@@ -9284,9 +9275,9 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
           </div>
 
           <label class="field step1-full">
-            <span>Descripción detallada para la tienda web *</span>
-            <textarea name="note" id="prod-note" rows="3" maxlength="1000" required placeholder="Describe el corte, la tela, ocasión de uso y detalles clave para los compradores web…">${esc(p?.note || "")}</textarea>
-            <small class="subtle">Esta descripción es obligatoria y se sincroniza con el catálogo público y la ficha del producto.</small>
+            <span>Descripción detallada para la tienda web (opcional)</span>
+            <textarea name="note" id="prod-note" rows="3" maxlength="1000" placeholder="Describe el corte, la tela, ocasión de uso y detalles clave para los compradores web…">${esc(p?.note || "")}</textarea>
+            <small class="subtle">Opcional: si la completas, se sincroniza con el catálogo público y la ficha del producto.</small>
           </label>
         </div>
         <div class="guided-step-foot">
@@ -9630,7 +9621,6 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
     if (!Number.isInteger(chosenRatingVal) || chosenRatingVal < 1 || chosenRatingVal > 3) {
       throw Error("ALERTA: Te falta calificar al proveedor (1 Mala, 2 Bueno o 3 Excelente).");
     }
-    if (!v.note || !v.note.trim()) throw Error("ALERTA: Te falta ingresar la descripción detallada para la tienda web.");
     if (!v.category) throw Error("ALERTA: Te falta seleccionar una categoría.");
     if (v.price === "" || isNaN(Number(v.price))) throw Error("ALERTA: Te falta ingresar un precio de venta válido.");
 
