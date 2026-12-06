@@ -925,7 +925,7 @@
     day: "Esta semana",
     slot: "Tarde (2pm - 6pm)",
     detail: "",
-    budget: "Implementación Completa (S/ 350 - S/ 800)",
+    budget: "Sistema + Catálogo Web SEO (Impl. S/ 1,590 · S/ 249.90/mes)",
     webCatalog: "Sí, Sistema + Catálogo Web como Xiliana Boutique",
   };
   function syncPublicBizLinks() {
@@ -950,7 +950,7 @@
       gmEl.href = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent("fabrizziopelaez91@gmail.com")}&su=${encodeURIComponent(`[Hablemos de Negocios · FLEXQR] ${bizState.modality}`)}&body=${encodeURIComponent(body)}`;
     }
     if (ciEl) {
-      const bNum = bizState.budget.includes("900") ? "1400" : bizState.budget.includes("199") ? "250" : "650";
+      const bNum = bizState.budget.includes("2,590") ? "380" : bizState.budget.includes("99.90") ? "100" : "250";
       const qs = new URLSearchParams({
         modalidad: bizState.modality.includes("Presencial") ? "Presencial (Lima)" : "Remota (Meet / Zoom)",
         presupuesto: bNum,

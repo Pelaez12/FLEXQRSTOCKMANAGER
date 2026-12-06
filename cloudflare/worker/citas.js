@@ -32,15 +32,15 @@
   }
 
   const PLAN_META = {
-    emprendedor: { monthly: 69.9, setup: 190, label: "Emprendedor QR" },
-    negocio: { monthly: 119.9, setup: 350, label: "Negocio Anti-Estafas" },
-    omnicanal: { monthly: 169.9, setup: 650, label: "Omnicanal + Catálogo Web" },
-    multisede: { monthly: 269.9, setup: 1400, label: "Multi-Sede Pro + GPS" },
+    emprendedor: { monthly: 99.9, setup: 390, label: "Emprendedor QR" },
+    negocio: { monthly: 169.9, setup: 790, label: "Negocio Anti-Estafas" },
+    omnicanal: { monthly: 249.9, setup: 1590, label: "Omnicanal + Catálogo Web" },
+    multisede: { monthly: 379.9, setup: 2590, label: "Multi-Sede Pro + GPS" },
   };
   const rawPlanParam = params.get("plan");
   const initPlan = PLAN_META[rawPlanParam] ? rawPlanParam : "omnicanal";
   const parsedPresupuesto = Number(params.get("presupuesto"));
-  const hasCustomParam = Number.isFinite(parsedPresupuesto) && parsedPresupuesto >= 69;
+  const hasCustomParam = Number.isFinite(parsedPresupuesto) && parsedPresupuesto >= 99;
   const initDate = firstAvailableDate();
   const state = {
     viewYear: initDate.getFullYear(),
@@ -75,7 +75,7 @@
   }
 
   function getSelectedMonthlyTotal() {
-    if (state.customBudget) return Number(state.budget || 170);
+    if (state.customBudget) return Number(state.budget || 250);
     const meta = getPlanMeta(state.tier);
     const addonsSum = state.addons.reduce((s, a) => s + Number(a.monthly || 0), 0);
     return Number((meta.monthly + addonsSum).toFixed(2));
@@ -86,13 +86,13 @@
     state.budget = Math.round(monthlyTotal);
     const b = state.budget;
     if (state.customBudget) {
-      if (b < 100) state.tier = "emprendedor";
-      else if (b < 150) state.tier = "negocio";
-      else if (b < 240) state.tier = "omnicanal";
+      if (b < 150) state.tier = "emprendedor";
+      else if (b < 220) state.tier = "negocio";
+      else if (b < 330) state.tier = "omnicanal";
       else state.tier = "multisede";
     }
     const meta = getPlanMeta(state.tier);
-    if ($("#budget-slider")) $("#budget-slider").value = String(Math.min(600, Math.max(69, b)));
+    if ($("#budget-slider")) $("#budget-slider").value = String(Math.min(900, Math.max(99, b)));
     if ($("#budget-input")) $("#budget-input").value = String(b);
     if ($("#sum-budget")) {
       $("#sum-budget").textContent = state.customBudget
@@ -107,15 +107,15 @@
       c.classList.toggle("is-selected", c.dataset.tier === state.tier);
     });
 
-    const pct = Math.max(12, Math.min(100, Math.round(((b - 69) / (600 - 69)) * 100)));
+    const pct = Math.max(12, Math.min(100, Math.round(((b - 99) / (900 - 99)) * 100)));
     if ($("#budget-meter")) $("#budget-meter").style.width = `${pct}%`;
 
     const features = [
-      ["POS + Etiquetas QR + SUNAT (hasta 300 CPE/mes)", b >= 69],
-      ["APK Detector Anti-Estafas Yape/Plin con Voz", b >= 119],
-      ["Separados QR + Compras + Kárdex 13.1", b >= 119],
-      ["Catálogo Web en vivo + 2 Sedes (tipo Xiliana)", b >= 169],
-      ["3 Sedes + Geocerca GPS automática", b >= 269],
+      ["POS + Etiquetas QR + SUNAT (hasta 300 CPE/mes)", b >= 99],
+      ["APK Detector Anti-Estafas Yape/Plin con Voz", b >= 169],
+      ["Separados QR + Compras + Kárdex 13.1", b >= 169],
+      ["Catálogo Web SEO en vivo + 2 Sedes (tipo Xiliana)", b >= 249],
+      ["3 Sedes + Geocerca GPS automática + SEO Pro", b >= 379],
     ];
     if ($("#budget-includes")) {
       $("#budget-includes").innerHTML = features

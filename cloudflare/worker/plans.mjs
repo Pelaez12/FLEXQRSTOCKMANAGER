@@ -9,9 +9,9 @@ export const PLAN_CATALOG = {
   emprendedor: {
     id: "emprendedor",
     name: "Emprendedor QR",
-    monthly_cents: 6990,
-    annual_cents: 69900,
-    setup_cents: 19000,
+    monthly_cents: 9990,
+    annual_cents: 99900,
+    setup_cents: 39000,
     base_locations: 1,
     max_users: 2,
     max_sunat_cpe_month: 300,
@@ -20,9 +20,9 @@ export const PLAN_CATALOG = {
   negocio: {
     id: "negocio",
     name: "Negocio Anti-Estafas",
-    monthly_cents: 11990,
-    annual_cents: 119900,
-    setup_cents: 35000,
+    monthly_cents: 16990,
+    annual_cents: 169900,
+    setup_cents: 79000,
     base_locations: 1,
     max_users: 999,
     max_sunat_cpe_month: null,
@@ -31,24 +31,24 @@ export const PLAN_CATALOG = {
   omnicanal: {
     id: "omnicanal",
     name: "Omnicanal + Catálogo Web",
-    monthly_cents: 16990,
-    annual_cents: 169900,
-    setup_cents: 65000,
+    monthly_cents: 24990,
+    annual_cents: 249900,
+    setup_cents: 159000,
     base_locations: 2,
     max_users: 999,
     max_sunat_cpe_month: null,
-    tagline: "Todo Negocio + hasta 2 sedes activas y Catálogo Web en vivo sincronizado al stock.",
+    tagline: "Todo Negocio + hasta 2 sedes activas y Catálogo Web SEO en vivo sincronizado al stock.",
   },
   multisede: {
     id: "multisede",
     name: "Multi-Sede Pro + GPS",
-    monthly_cents: 26990,
-    annual_cents: 269900,
-    setup_cents: 140000,
+    monthly_cents: 37990,
+    annual_cents: 379900,
+    setup_cents: 259000,
     base_locations: 3,
     max_users: 999,
     max_sunat_cpe_month: null,
-    tagline: "Hasta 3 sedes con Geocerca GPS automática para pagos Yape/Plin y soporte prioritario.",
+    tagline: "Hasta 3 sedes con Geocerca GPS automática para pagos Yape/Plin, SEO Pro y soporte prioritario.",
   },
 };
 
@@ -56,22 +56,22 @@ export const ADDON_CATALOG = {
   whatsapp_ai: {
     id: "whatsapp_ai",
     name: "Bot Vendedor WhatsApp con IA",
-    monthly_cents: 9990,
-    setup_cents: 45000,
+    monthly_cents: 12990,
+    setup_cents: 65000,
     description: "Responde stock, tallas y reservas por WhatsApp leyendo FLEXQR en vivo.",
   },
   extra_locations: {
     id: "extra_locations",
     name: "Sede Adicional",
-    monthly_cents: 5990,
-    setup_cents: 15000,
+    monthly_cents: 7990,
+    setup_cents: 25000,
     description: "Suma +1 sucursal activa con inventario independiente a tu plan.",
   },
   extra_companies: {
     id: "extra_companies",
     name: "Empresa / RUC Adicional",
-    monthly_cents: 7990,
-    setup_cents: 20000,
+    monthly_cents: 9990,
+    setup_cents: 30000,
     description: "Administra otra razón social / RUC independiente desde el mismo Gmail.",
   },
 };
@@ -88,7 +88,7 @@ export async function ensureSubscriptionSchema(db) {
           plan_id TEXT NOT NULL DEFAULT 'emprendedor' CHECK(plan_id IN ('emprendedor', 'negocio', 'omnicanal', 'multisede')),
           plan_status TEXT NOT NULL DEFAULT 'trial' CHECK(plan_status IN ('trial', 'active', 'expired', 'suspended')),
           billing_cycle TEXT NOT NULL DEFAULT 'monthly' CHECK(billing_cycle IN ('monthly', 'annual')),
-          monthly_price_cents INTEGER NOT NULL DEFAULT 6990,
+          monthly_price_cents INTEGER NOT NULL DEFAULT 9990,
           trial_started_at INTEGER,
           trial_ends_at INTEGER,
           current_period_ends_at INTEGER,
@@ -106,7 +106,7 @@ export async function ensureSubscriptionSchema(db) {
         `INSERT OR IGNORE INTO company_subscriptions(
           company_id, plan_id, plan_status, billing_cycle, monthly_price_cents,
           addon_whatsapp_ai, addon_extra_locations, addon_extra_companies, notes, updated_by, updated_at
-        ) VALUES ('company-xiliana', 'omnicanal', 'active', 'monthly', 16990, 0, 0, 0, 'Plan Omnicanal + Catálogo Web activo', 'system-ensure', ?)`,
+        ) VALUES ('company-xiliana', 'omnicanal', 'active', 'monthly', 24990, 0, 0, 0, 'Plan Omnicanal + Catálogo Web activo', 'system-ensure', ?)`,
       )
       .bind(epoch())
       .run();
@@ -187,7 +187,7 @@ export async function getCompanySubscription(env, companyId = DEFAULT_COMPANY_ID
         plan_id: "omnicanal",
         plan_status: "active",
         billing_cycle: "monthly",
-        monthly_price_cents: 16990,
+        monthly_price_cents: 24990,
         trial_started_at: null,
         trial_ends_at: null,
         addon_whatsapp_ai: 0,
@@ -208,7 +208,7 @@ export async function getCompanySubscription(env, companyId = DEFAULT_COMPANY_ID
         plan_id: "emprendedor",
         plan_status: "trial",
         billing_cycle: "monthly",
-        monthly_price_cents: 6990,
+        monthly_price_cents: 9990,
         trial_started_at: tStart,
         trial_ends_at: tEnd,
         addon_whatsapp_ai: 0,
@@ -222,7 +222,7 @@ export async function getCompanySubscription(env, companyId = DEFAULT_COMPANY_ID
             company_id, plan_id, plan_status, billing_cycle, monthly_price_cents,
             trial_started_at, trial_ends_at, addon_whatsapp_ai, addon_extra_locations, addon_extra_companies,
             notes, updated_by, updated_at
-          ) VALUES (?, 'emprendedor', 'trial', 'monthly', 6990, ?, ?, 0, 0, 0, 'Prueba gratuita de 3 días', 'system-auto', ?)`,
+          ) VALUES (?, 'emprendedor', 'trial', 'monthly', 9990, ?, ?, 0, 0, 0, 'Prueba gratuita de 3 días', 'system-auto', ?)`,
         )
         .bind(cid, tStart, tEnd, now)
         .run()

@@ -218,10 +218,10 @@ test("SEO técnico completo: robots.txt, sitemap.xml con imágenes, sitemap.html
   assert.equal(planesRes.status, 200);
   const planesBody = await planesRes.text();
   assert.match(planesBody, /id="planes"/);
-  assert.match(planesBody, /69\.90/);
-  assert.match(planesBody, /119\.90/);
-  assert.match(planesBody, /169\.90/);
-  assert.match(planesBody, /269\.90/);
   assert.match(planesBody, /99\.90/);
+  assert.match(planesBody, /169\.90/);
+  assert.match(planesBody, /249\.90/);
+  assert.match(planesBody, /379\.90/);
+  assert.match(planesBody, /129\.90/);
   assert.match(planesBody, /"AggregateOffer"/);
 });

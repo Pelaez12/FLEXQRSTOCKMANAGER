@@ -1688,21 +1688,21 @@ test("Hardening de /citas: disponibilidad de horarios, bloqueo doble reserva 409
   }
 });
 
-test("Plan Omnicanal S/ 169.90 en Xiliana Boutique: 2 sedes, catálogo web y bloqueo en 3ra sede o GPS", async () => {
+test("Plan Omnicanal S/ 249.90 en Xiliana Boutique: 2 sedes, catálogo web y bloqueo en 3ra sede o GPS", async () => {
   const f = fixture();
   try {
     const owner = await loginSession(f, "owner");
 
-    // 1. Verificar suscripción inicial de company-xiliana: Omnicanal activo S/ 169.90
+    // 1. Verificar suscripción inicial de company-xiliana: Omnicanal activo S/ 249.90
     const subRes = await call(f, "/api/subscription", owner);
     assert.equal(subRes.status, 200);
     const { subscription: sub, catalog, addons } = await subRes.json();
-    assert.equal(catalog.omnicanal.monthly_cents, 16990);
-    assert.equal(addons.whatsapp_ai.monthly_cents, 9990);
+    assert.equal(catalog.omnicanal.monthly_cents, 24990);
+    assert.equal(addons.whatsapp_ai.monthly_cents, 12990);
     assert.equal(sub.company_id, "company-xiliana");
     assert.equal(sub.plan_id, "omnicanal");
     assert.equal(sub.plan_status, "active");
-    assert.equal(sub.monthly_price_cents, 16990);
+    assert.equal(sub.monthly_price_cents, 24990);
     assert.equal(sub.requires_activation, false);
     assert.equal(sub.features.web_catalog, true);
     assert.equal(sub.features.yape_detector, true);
@@ -1829,13 +1829,13 @@ test("Prueba gratuita 3 días (Emprendedor S/ 69.90): /citas en cada ingreso, ca
       csrf: sessJson.token,
     };
 
-    // 3. Validar suscripción Emprendedor S/ 69.90 en modo prueba de 3 días
+    // 3. Validar suscripción Emprendedor S/ 99.90 en modo prueba de 3 días
     const subRes = await call(f, "/api/subscription", trialSession);
     assert.equal(subRes.status, 200);
     const { subscription: sub } = await subRes.json();
     assert.equal(sub.plan_id, "emprendedor");
     assert.equal(sub.plan_status, "trial");
-    assert.equal(sub.monthly_price_cents, 6990);
+    assert.equal(sub.monthly_price_cents, 9990);
     assert.equal(sub.is_trial, true);
     assert.equal(sub.requires_activation, true);
     assert.equal(sub.trial_remaining_days, 3);
@@ -1968,7 +1968,7 @@ test("Prueba gratuita 3 días (Emprendedor S/ 69.90): /citas en cada ingreso, ca
     assert.equal(adminUpd.status, 200);
     const adminData = await adminUpd.json();
     assert.equal(adminData.ok, true);
-    assert.equal(adminData.subscription.total_monthly_cents, 21980); // 11990 + 9990
+    assert.equal(adminData.subscription.total_monthly_cents, 29980); // 16990 + 12990
 
     assert.equal(
       (
@@ -2175,11 +2175,11 @@ test("Panel Maestro SaaS: MRR, vencimiento paid_days=30, respaldo D1 sanitizado 
     assert.ok(actData.subscription.current_period_ends_at >= nowSec + 29 * 86400);
     assert.equal(actData.subscription.billing_remaining_days >= 29, true);
 
-    // 3. SuperAdmin ve MRR acumulado (>= S/ 339.80 = Xiliana S/ 169.90 + Cliente SaaS S/ 169.90)
+    // 3. SuperAdmin ve MRR acumulado (>= S/ 499.80 = Xiliana S/ 249.90 + Cliente SaaS S/ 249.90)
     const ovRes = await call(f, "/api/admin/saas-overview", superAdmin);
     assert.equal(ovRes.status, 200);
     const ov = await ovRes.json();
-    assert.ok(ov.mrr_cents >= 33980);
+    assert.ok(ov.mrr_cents >= 49980);
     assert.ok(ov.counts.active >= 2);
     assert.ok(ov.companies.some((c) => c.company_id === normalOwner.companyId && c.notes === "Pago Yape mes 1"));
 

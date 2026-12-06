@@ -131,9 +131,9 @@ const publicBusinessModalHtml = `<div id="public-business-modal" class="bug-moda
       <div class="pub-biz-block">
         <strong>3. ¿Cuál es tu presupuesto estimado para el sistema?</strong>
         <div class="pub-biz-choices">
-          <button type="button" class="pub-biz-btn" data-pbz-field="budget" data-pbz-val="Plan Emprendedor (S/ 99 - S/ 199)">S/ 99 - S/ 199</button>
-          <button type="button" class="pub-biz-btn is-picked" data-pbz-field="budget" data-pbz-val="Implementación Completa (S/ 350 - S/ 800)">S/ 350 - S/ 800</button>
-          <button type="button" class="pub-biz-btn" data-pbz-field="budget" data-pbz-val="Proyecto Multi-Sede + Web (S/ 900+)">S/ 900+ (Web + Multi-sede)</button>
+          <button type="button" class="pub-biz-btn" data-pbz-field="budget" data-pbz-val="Plan Emprendedor (S/ 99.90 - S/ 169.90/mes · Impl. S/ 390)">S/ 99.90 - S/ 169.90/mes</button>
+          <button type="button" class="pub-biz-btn is-picked" data-pbz-field="budget" data-pbz-val="Sistema + Catálogo Web SEO (Impl. S/ 1,590 · S/ 249.90/mes)">Impl. S/ 1,590 (Web + POS)</button>
+          <button type="button" class="pub-biz-btn" data-pbz-field="budget" data-pbz-val="Proyecto Multi-Sede Pro + SEO (Impl. S/ 2,590+ · S/ 379.90/mes)">S/ 2,590+ (Multi-sede + SEO)</button>
           <button type="button" class="pub-biz-btn" data-pbz-field="budget" data-pbz-val="Necesito asesoría de presupuesto">Asesoría de plan</button>
         </div>
       </div>
@@ -556,11 +556,11 @@ function buildHomeJsonLd(origin) {
         ],
         offers: {
           "@type": "AggregateOffer",
-          lowPrice: "69.90",
-          highPrice: "269.90",
+          lowPrice: "99.90",
+          highPrice: "379.90",
           priceCurrency: "PEN",
           offerCount: "4",
-          description: "3 días de prueba gratuita; planes mensuales desde S/ 69.90 hasta S/ 269.90",
+          description: "3 días de prueba gratuita; planes mensuales desde S/ 99.90 hasta S/ 379.90",
         },
       },
       {

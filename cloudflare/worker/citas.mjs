@@ -727,8 +727,8 @@ export function renderCitasPageHtml(origin = "https://stock.comunidadfortaleza.c
         <div class="summary-row"><span>Modalidad</span><strong id="sum-modality">Remota (Meet / Zoom)</strong></div>
         <div class="summary-row"><span>Día elegido</span><strong id="sum-date">Selecciona en calendario</strong></div>
         <div class="summary-row"><span>Hora (Perú)</span><strong id="sum-time">10:00</strong></div>
-        <div class="summary-row"><span>Mensualidad estimada</span><strong class="summary-budget" id="sum-budget">S/ 169.90/mes</strong></div>
-        <div class="summary-row"><span>Implementación única</span><strong id="sum-setup">S/ 650 (pago único)</strong></div>
+        <div class="summary-row"><span>Mensualidad estimada</span><strong class="summary-budget" id="sum-budget">S/ 249.90/mes</strong></div>
+        <div class="summary-row"><span>Implementación única</span><strong id="sum-setup">S/ 1,590 (pago único)</strong></div>
         <div class="summary-row"><span>Catálogo Web</span><strong id="sum-catalog">Sí, tipo Xiliana Boutique</strong></div>
       </div>
 
@@ -750,45 +750,45 @@ export function renderCitasPageHtml(origin = "https://stock.comunidadfortaleza.c
         </div>
 
         <div class="gads-grid" id="gads-cards">
-          <button type="button" class="gads-card" data-tier="emprendedor" data-amount="69.90" data-setup="190">
+          <button type="button" class="gads-card" data-tier="emprendedor" data-amount="99.90" data-setup="390">
             <span class="gads-name">Emprendedor QR</span>
-            <span class="gads-price">S/ 69.90/mes</span>
-            <span class="gads-desc">1 sede · 2 usuarios · POS, QR, Caja Ciega y hasta 300 CPE SUNAT/mes (Impl. S/ 190).</span>
+            <span class="gads-price">S/ 99.90/mes</span>
+            <span class="gads-desc">1 sede · 2 usuarios · POS, QR, Caja Ciega y hasta 300 CPE SUNAT/mes (Impl. S/ 390).</span>
           </button>
-          <button type="button" class="gads-card" data-tier="negocio" data-amount="119.90" data-setup="350">
+          <button type="button" class="gads-card" data-tier="negocio" data-amount="169.90" data-setup="790">
             <span class="gads-name">Negocio Anti-Estafas</span>
-            <span class="gads-price">S/ 119.90/mes</span>
-            <span class="gads-desc">APK Yape/Plin con Voz + Arqueo Z Anti-Robo, Separados QR y Kárdex 13.1 (Impl. S/ 350).</span>
+            <span class="gads-price">S/ 169.90/mes</span>
+            <span class="gads-desc">APK Yape/Plin con Voz + Arqueo Z Anti-Robo, Separados QR y Kárdex 13.1 (Impl. S/ 790).</span>
           </button>
-          <button type="button" class="gads-card is-selected" data-tier="omnicanal" data-amount="169.90" data-setup="650">
+          <button type="button" class="gads-card is-selected" data-tier="omnicanal" data-amount="249.90" data-setup="1590">
             <span class="gads-rec">Recomendado</span>
             <span class="gads-name">Omnicanal + Catálogo Web</span>
-            <span class="gads-price">S/ 169.90/mes</span>
-            <span class="gads-desc">Hasta 2 sedes + Catálogo Web sincronizado al stock tipo Xiliana (Impl. S/ 650).</span>
+            <span class="gads-price">S/ 249.90/mes</span>
+            <span class="gads-desc">Hasta 2 sedes + Catálogo Web SEO a medida sincronizado al stock tipo Xiliana (Impl. S/ 1,590).</span>
           </button>
-          <button type="button" class="gads-card" data-tier="multisede" data-amount="269.90" data-setup="1400">
+          <button type="button" class="gads-card" data-tier="multisede" data-amount="379.90" data-setup="2590">
             <span class="gads-name">Multi-Sede Pro + GPS</span>
-            <span class="gads-price">S/ 269.90/mes</span>
-            <span class="gads-desc">3 sedes incluidas con Geocerca GPS automática y soporte prioritario (Impl. S/ 1,400).</span>
+            <span class="gads-price">S/ 379.90/mes</span>
+            <span class="gads-desc">3 sedes incluidas con Geocerca GPS automática, SEO Pro y soporte prioritario (Impl. S/ 2,590).</span>
           </button>
         </div>
 
         <div style="margin-top:12px;">
           <div style="font-size:13px;font-weight:700;margin-bottom:7px;">Complementos opcionales (Add-ons):</div>
           <div class="choice-row" id="citas-addons-row">
-            <button type="button" class="choice-chip" data-addon="Bot WhatsApp IA (+S/ 99.90/mes)" data-addon-monthly="99.90">Bot WhatsApp IA (+S/ 99.90/mes)</button>
-            <button type="button" class="choice-chip" data-addon="Sede Adicional (+S/ 59.90/mes)" data-addon-monthly="59.90">Sede extra (+S/ 59.90/mes)</button>
-            <button type="button" class="choice-chip" data-addon="Empresa/RUC Extra (+S/ 79.90/mes)" data-addon-monthly="79.90">Empresa / RUC extra (+S/ 79.90/mes)</button>
+            <button type="button" class="choice-chip" data-addon="Bot WhatsApp IA (+S/ 129.90/mes)" data-addon-monthly="129.90">Bot WhatsApp IA (+S/ 129.90/mes)</button>
+            <button type="button" class="choice-chip" data-addon="Sede Adicional (+S/ 79.90/mes)" data-addon-monthly="79.90">Sede extra (+S/ 79.90/mes)</button>
+            <button type="button" class="choice-chip" data-addon="Empresa/RUC Extra (+S/ 99.90/mes)" data-addon-monthly="99.90">Empresa / RUC extra (+S/ 99.90/mes)</button>
           </div>
         </div>
 
         <div class="gads-custom-box">
           <div class="gads-slider-row">
             <strong style="font-size:13px;">O ajusta tu mensualidad estimada (S/):</strong>
-            <input type="range" id="budget-slider" min="69" max="600" step="10" value="170">
+            <input type="range" id="budget-slider" min="99" max="900" step="10" value="250">
             <label class="gads-amount-input">
               <span>S/</span>
-              <input type="number" id="budget-input" min="69" max="20000" step="10" value="170" aria-label="Presupuesto mensual en soles">
+              <input type="number" id="budget-input" min="99" max="20000" step="10" value="250" aria-label="Presupuesto mensual en soles">
             </label>
           </div>
           <div class="gads-meter-track"><div class="gads-meter-fill" id="budget-meter" style="width:45%;"></div></div>

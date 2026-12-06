@@ -2001,55 +2001,55 @@ const LOCK_META = {
   yape_detector: {
     title: "Detector Anti-Estafas Yape / Plin con Voz",
     planSlug: "negocio",
-    planLabel: "Plan Negocio Anti-Estafas (S/ 119.90/mes)",
+    planLabel: "Plan Negocio Anti-Estafas (S/ 169.90/mes)",
     desc: "Recibe alertas reales desde la APK del dueño directo al POS con lectura por voz y Auditoría Anti-Robo en Arqueo Z.",
   },
   layaways: {
     title: "Separados, Preventas y Créditos QR",
     planSlug: "negocio",
-    planLabel: "Plan Negocio Anti-Estafas (S/ 119.90/mes)",
+    planLabel: "Plan Negocio Anti-Estafas (S/ 169.90/mes)",
     desc: "Reserva prendas con adelanto, descuenta stock automáticamente y cobra cuotas con comprobante QR verificable.",
   },
   purchases_kardex: {
     title: "Compras a Proveedores, Costo Promedio y Kárdex 13.1",
     planSlug: "negocio",
-    planLabel: "Plan Negocio Anti-Estafas (S/ 119.90/mes)",
+    planLabel: "Plan Negocio Anti-Estafas (S/ 169.90/mes)",
     desc: "Registra facturas de proveedores con flete, controla cuentas por pagar y visualiza utilidad neta real.",
   },
   credit_notes: {
     title: "Notas de Crédito SUNAT (07) y Cambios",
     planSlug: "negocio",
-    planLabel: "Plan Negocio Anti-Estafas (S/ 119.90/mes)",
+    planLabel: "Plan Negocio Anti-Estafas (S/ 169.90/mes)",
     desc: "Emite Notas de Crédito directas a SUNAT y reingresa prendas al stock en un clic.",
   },
   web_catalog: {
     title: "Catálogo Web Conectado en Vivo",
     planSlug: "omnicanal",
-    planLabel: "Plan Omnicanal + Catálogo Web (S/ 169.90/mes)",
+    planLabel: "Plan Omnicanal + Catálogo Web (S/ 249.90/mes)",
     desc: "Muestra tus productos, fotos, colores y disponibilidad en tiempo real directo en tu tienda web.",
   },
   gps_multisede: {
     title: "Geocerca GPS Automática Multi-Sede",
     planSlug: "multisede",
-    planLabel: "Plan Multi-Sede Pro + GPS (S/ 269.90/mes)",
+    planLabel: "Plan Multi-Sede Pro + GPS (S/ 379.90/mes)",
     desc: "Rutea automáticamente cada pago Yape o Plin a la sucursal exacta donde se encuentra el celular del dueño.",
   },
   whatsapp_ai: {
     title: "Bot Vendedor WhatsApp con IA + Stock Real",
     planSlug: "omnicanal",
-    planLabel: "Complemento Bot WhatsApp IA (+ S/ 99.90/mes)",
+    planLabel: "Complemento Bot WhatsApp IA (+ S/ 129.90/mes)",
     desc: "Atiende clientes por WhatsApp 24/7 consultando tallas, precios y stock en vivo desde FLEXQR.",
   },
   extra_locations: {
     title: "Sede Adicional",
     planSlug: "multisede",
-    planLabel: "Sede Adicional (+ S/ 59.90/mes) o Plan Multi-Sede Pro (S/ 269.90/mes)",
+    planLabel: "Sede Adicional (+ S/ 79.90/mes) o Plan Multi-Sede Pro (S/ 379.90/mes)",
     desc: "Has alcanzado el límite de sucursales activas de tu plan actual. Agrega más sedes sin perder inventario.",
   },
   extra_companies: {
     title: "Empresa / RUC Adicional",
     planSlug: "omnicanal",
-    planLabel: "Complemento Empresa / RUC Extra (+ S/ 79.90/mes)",
+    planLabel: "Complemento Empresa / RUC Extra (+ S/ 99.90/mes)",
     desc: "Opera otra empresa o RUC independiente con tus mismos accesos cambiando en 1 clic.",
   },
 };
@@ -2084,15 +2084,15 @@ function lockedFeatureModal(lockKey) {
 function subscriptionPlansModal(opts = {}) {
   const sub = state.subscription || {};
   const plans = Object.values(state.planCatalog?.plans || {
-    emprendedor: { id: "emprendedor", name: "Emprendedor QR", monthly_cents: 6990, setup_cents: 19000, tagline: "1 sede, 2 usuarios, POS, QR y hasta 300 CPE SUNAT/mes." },
-    negocio: { id: "negocio", name: "Negocio Anti-Estafas", monthly_cents: 11990, setup_cents: 35000, tagline: "APK Yape/Plin con Voz, Separados QR, Compras, Kárdex 13.1 y CPE ilimitados." },
-    omnicanal: { id: "omnicanal", name: "Omnicanal + Catálogo Web", monthly_cents: 16990, setup_cents: 65000, tagline: "Hasta 2 sedes + Catálogo Web sincronizado al stock real." },
-    multisede: { id: "multisede", name: "Multi-Sede Pro + GPS", monthly_cents: 26990, setup_cents: 140000, tagline: "3 sedes + Geocerca GPS por sucursal." },
+    emprendedor: { id: "emprendedor", name: "Emprendedor QR", monthly_cents: 9990, setup_cents: 39000, tagline: "1 sede, 2 usuarios, POS, QR y hasta 300 CPE SUNAT/mes." },
+    negocio: { id: "negocio", name: "Negocio Anti-Estafas", monthly_cents: 16990, setup_cents: 79000, tagline: "APK Yape/Plin con Voz, Separados QR, Compras, Kárdex 13.1 y CPE ilimitados." },
+    omnicanal: { id: "omnicanal", name: "Omnicanal + Catálogo Web", monthly_cents: 24990, setup_cents: 159000, tagline: "Hasta 2 sedes + Catálogo Web SEO sincronizado al stock real." },
+    multisede: { id: "multisede", name: "Multi-Sede Pro + GPS", monthly_cents: 37990, setup_cents: 259000, tagline: "3 sedes + Geocerca GPS por sucursal + SEO Pro." },
   });
   const addons = Object.values(state.planCatalog?.addons || {
-    whatsapp_ai: { id: "whatsapp_ai", name: "Bot Vendedor WhatsApp con IA", monthly_cents: 9990, setup_cents: 45000, description: "Stock y reservas por WhatsApp 24/7." },
-    extra_locations: { id: "extra_locations", name: "Sede Adicional", monthly_cents: 5990, setup_cents: 15000, description: "+1 sucursal activa." },
-    extra_companies: { id: "extra_companies", name: "Empresa / RUC Adicional", monthly_cents: 7990, setup_cents: 20000, description: "+1 empresa / RUC independiente." },
+    whatsapp_ai: { id: "whatsapp_ai", name: "Bot Vendedor WhatsApp con IA", monthly_cents: 12990, setup_cents: 65000, description: "Stock y reservas por WhatsApp 24/7." },
+    extra_locations: { id: "extra_locations", name: "Sede Adicional", monthly_cents: 7990, setup_cents: 25000, description: "+1 sucursal activa." },
+    extra_companies: { id: "extra_companies", name: "Empresa / RUC Adicional", monthly_cents: 9990, setup_cents: 30000, description: "+1 empresa / RUC independiente." },
   });
   const isTrial = Boolean(sub.is_trial);
   const isExpired = Boolean(sub.trial_expired);
@@ -2101,7 +2101,7 @@ function subscriptionPlansModal(opts = {}) {
     ? `<div class="notice trial-expired"><strong>Tu prueba gratuita de 3 días finalizó.</strong> Tus productos siguen guardados. Elige tu mensualidad o agenda tu cita en /citas para activar tu cuenta.</div>`
     : isTrial || opts.fromLogin
       ? `<div class="notice trial-banner"><strong>Prueba gratuita activa (Plan base Emprendedor) · Te quedan ${daysLeft} ${daysLeft === 1 ? "día" : "días"}.</strong> Carga tu inventario y prueba el POS; agenda en /citas cuando quieras activar tu cuenta o desbloquear funciones con candado.</div>`
-      : `<div class="notice"><strong>Plan actual: ${esc(sub.plan_name || "Omnicanal + Catálogo Web")}</strong> (${cash(sub.total_monthly_cents || 16990)}/mes).</div>`;
+      : `<div class="notice"><strong>Plan actual: ${esc(sub.plan_name || "Omnicanal + Catálogo Web")}</strong> (${cash(sub.total_monthly_cents || 24990)}/mes).</div>`;
 
   const citasHref = buildCitasPrefillUrl(sub.plan_id || "negocio", "Activar cuenta FLEXQR");
   const waHref = `https://wa.me/51992272521?text=${encodeURIComponent(`Hola Fabrizzio, quiero activar mi cuenta de "${state.company?.name || "Mi negocio"}" (correo: ${state.user?.email || ""}).`)}`;
@@ -2124,9 +2124,9 @@ function subscriptionPlansModal(opts = {}) {
               <option value="suspended" ${sub.plan_status === "suspended" ? "selected" : ""}>Suspendido</option>
             </select>
           </label>
-          <label class="check-field field"><input type="checkbox" id="adm-addon-wa" ${sub.addons?.whatsapp_ai ? "checked" : ""}> Add-on Bot WhatsApp IA (+S/ 99.90)</label>
-          <label class="field"><span>Sedes extra (+S/ 59.90 c/u)</span><input type="number" id="adm-addon-locs" min="0" max="20" value="${Number(sub.addons?.extra_locations || 0)}"></label>
-          <label class="field"><span>Empresas extra (+S/ 79.90 c/u)</span><input type="number" id="adm-addon-cos" min="0" max="20" value="${Number(sub.addons?.extra_companies || 0)}"></label>
+          <label class="check-field field"><input type="checkbox" id="adm-addon-wa" ${sub.addons?.whatsapp_ai ? "checked" : ""}> Add-on Bot WhatsApp IA (+S/ 129.90)</label>
+          <label class="field"><span>Sedes extra (+S/ 79.90 c/u)</span><input type="number" id="adm-addon-locs" min="0" max="20" value="${Number(sub.addons?.extra_locations || 0)}"></label>
+          <label class="field"><span>Empresas extra (+S/ 99.90 c/u)</span><input type="number" id="adm-addon-cos" min="0" max="20" value="${Number(sub.addons?.extra_companies || 0)}"></label>
           <label class="field"><span>Extender días de prueba (si es trial)</span><input type="number" id="adm-extend-days" min="0" max="60" value="0"></label>
           <label class="field"><span>Registrar pago (+días de vigencia)</span>
             <select id="adm-paid-days">
@@ -2136,7 +2136,7 @@ function subscriptionPlansModal(opts = {}) {
               <option value="365">+365 días (1 año pagado)</option>
             </select>
           </label>
-          <label class="field"><span>Nota de cobro / operación</span><input type="text" id="adm-sub-notes" maxlength="200" value="${esc(sub.notes || "")}" placeholder="Ej. Pagó Yape S/ 169.90 · 30 Nov"></label>
+          <label class="field"><span>Nota de cobro / operación</span><input type="text" id="adm-sub-notes" maxlength="200" value="${esc(sub.notes || "")}" placeholder="Ej. Pagó Yape S/ 249.90 · 30 Nov"></label>
         </div>
         <button type="button" class="button small primary" id="btn-adm-save-sub" style="margin-top:10px;">Aplicar plan / desbloquear candados ahora</button>
       </div>`
