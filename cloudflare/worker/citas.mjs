@@ -4,7 +4,7 @@
 // - Prellenado automático vía query params (?negocio=&rubro=&modalidad=&presupuesto=&catalogo=&nombre=&whatsapp=)
 // Regla estricta: CERO emojis Unicode en este archivo.
 
-import { hash, fail } from "./auth.mjs";
+import { hash, fail, isSuperAdminUser } from "./auth.mjs";
 
 const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -14,7 +14,8 @@ const cleanStr = (v, max = 180) => String(v ?? "").replace(/\s+/g, " ").trim().s
 const _apptSchemaChecked = new WeakSet();
 
 async function ensureAppointmentsSchema(db) {
-  if (!db || typeof db !== "object" || _apptSchemaChecked.has(db)) return;
+  const cacheKey = db?._rawDb || db;
+  if (!cacheKey || typeof db !== "object" || _apptSchemaChecked.has(cacheKey)) return;
   try {
     await db
       .prepare(
@@ -53,7 +54,7 @@ async function ensureAppointmentsSchema(db) {
     await db
       .prepare("CREATE INDEX IF NOT EXISTS idx_business_appointments_created ON business_appointments(created_at DESC)")
       .run();
-    _apptSchemaChecked.add(db);
+    _apptSchemaChecked.add(cacheKey);
   } catch {
     // non-fatal
   }
@@ -74,7 +75,7 @@ export async function getBookedAppointmentSlots(env, dateStr = "") {
 }
 
 export async function listAppointments(env, user) {
-  if (!["owner", "support"].includes(user?.role)) fail(403, "Solo el propietario o soporte puede ver la agenda de citas.");
+  if (!isSuperAdminUser(user)) fail(403, "Acceso restringido a superadministrador.");
   const db = env.XILIANA_DB;
   await ensureAppointmentsSchema(db);
   const rows = await db
@@ -84,7 +85,7 @@ export async function listAppointments(env, user) {
 }
 
 export async function updateAppointmentStatus(env, user, p = {}) {
-  if (!["owner", "support"].includes(user?.role)) fail(403, "Solo el propietario o soporte puede actualizar citas.");
+  if (!isSuperAdminUser(user)) fail(403, "Acceso restringido a superadministrador.");
   const db = env.XILIANA_DB;
   await ensureAppointmentsSchema(db);
   const id = cleanStr(p.id, 80);

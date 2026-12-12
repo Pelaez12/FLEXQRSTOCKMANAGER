@@ -214,10 +214,39 @@ export async function session(request, env) {
       } else {
         effectiveRole = membership.role;
       }
-    } else if (targetCompanyId === (base.default_company_id || DEFAULT_COMPANY_ID)) {
-      effectiveRole = base.base_role;
     } else {
-      return null;
+      const memCountRow = await env.XILIANA_DB.prepare(
+        "SELECT COUNT(*) AS n FROM company_memberships WHERE user_id=?",
+      )
+        .bind(base.id)
+        .first();
+      if (Number(memCountRow?.n || 0) > 0) {
+        if (base.session_company_id) return null;
+        const fallbackMem = await env.XILIANA_DB.prepare(
+          "SELECT cm.company_id,cm.role,c.id,c.slug,c.name,c.tagline,c.industry,c.ruc,c.address,c.phone,c.contact_email,c.onboarding_completed FROM company_memberships cm JOIN companies c ON c.id=cm.company_id WHERE cm.user_id=? AND cm.active=1 AND c.active=1 ORDER BY cm.created_at ASC LIMIT 1",
+        )
+          .bind(base.id)
+          .first();
+        if (!fallbackMem) return null;
+        targetCompanyId = fallbackMem.company_id;
+        effectiveRole = fallbackMem.role;
+        company = {
+          id: fallbackMem.id,
+          slug: fallbackMem.slug,
+          name: fallbackMem.name,
+          tagline: fallbackMem.tagline,
+          industry: fallbackMem.industry,
+          ruc: fallbackMem.ruc,
+          address: fallbackMem.address,
+          phone: fallbackMem.phone,
+          contact_email: fallbackMem.contact_email,
+          onboarding_completed: fallbackMem.onboarding_completed,
+        };
+      } else if (targetCompanyId === (base.default_company_id || DEFAULT_COMPANY_ID)) {
+        effectiveRole = base.base_role;
+      } else {
+        return null;
+      }
     }
     return {
       id: base.id,
@@ -238,7 +267,10 @@ export async function session(request, env) {
       },
       isSuperAdmin: superAdmin,
     };
-  } catch {
+  } catch (err) {
+    if (!/no such table:\s*(companies|company_memberships|session_companies)/i.test(String(err?.message || err))) {
+      return null;
+    }
     const legacy = await env.XILIANA_DB.prepare(
       "SELECT u.id,u.email,u.name,COALESCE(uro.role,u.role) AS role,u.version,s.csrf,s.id_hash,s.expires_at FROM auth_sessions s JOIN users u ON u.id=s.user_id LEFT JOIN user_role_overrides uro ON uro.user_id=u.id WHERE s.id_hash=? AND s.expires_at>? AND u.active=1",
     )
@@ -524,9 +556,36 @@ export async function googleLogin(request, env, body) {
     );
   const token = random(),
     csrf = random(),
+    sessionHash = await hash(token),
     now = epoch(),
     guard = crypto.randomUUID();
-  await env.XILIANA_DB.batch([
+  const mcRow = await env.XILIANA_DB.prepare(
+    "SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name='session_companies'",
+  )
+    .first()
+    .catch(() => null);
+  let resolvedCompanyId = user.default_company_id || DEFAULT_COMPANY_ID;
+  if (mcRow?.ok && !isSuperAdminUser(user)) {
+    const memCountRow = await env.XILIANA_DB.prepare(
+      "SELECT COUNT(*) AS n FROM company_memberships WHERE user_id=?",
+    )
+      .bind(user.id)
+      .first()
+      .catch(() => null);
+    if (Number(memCountRow?.n || 0) > 0) {
+      const activeMem = await env.XILIANA_DB.prepare(
+        "SELECT cm.company_id FROM company_memberships cm JOIN companies c ON c.id=cm.company_id WHERE cm.user_id=? AND cm.active=1 AND c.active=1 ORDER BY CASE WHEN cm.company_id=? THEN 0 ELSE 1 END, cm.created_at ASC LIMIT 1",
+      )
+        .bind(user.id, resolvedCompanyId)
+        .first()
+        .catch(() => null);
+      if (!activeMem?.company_id) {
+        fail(403, "Tu cuenta no tiene una empresa activa asignada.");
+      }
+      resolvedCompanyId = activeMem.company_id;
+    }
+  }
+  const loginBatch = [
     env.XILIANA_DB.prepare(
       "INSERT INTO mutation_guards SELECT ?,CASE WHEN EXISTS(SELECT 1 FROM auth_challenges WHERE id_hash=? AND expires_at>?) AND EXISTS(SELECT 1 FROM users WHERE id=? AND active=1 AND version=?) THEN 1 ELSE 0 END",
     ).bind(guard, key, now, user.id, user.version),
@@ -537,12 +596,21 @@ export async function googleLogin(request, env, body) {
       key,
     ),
     env.XILIANA_DB.prepare("INSERT INTO auth_sessions VALUES(?,?,?,?,?)").bind(
-      await hash(token),
+      sessionHash,
       user.id,
       csrf,
       now,
       now + 43200,
     ),
+  ];
+  if (mcRow?.ok) {
+    loginBatch.push(
+      env.XILIANA_DB.prepare(
+        "INSERT INTO session_companies(session_id_hash,company_id,updated_at) VALUES(?,?,?) ON CONFLICT(session_id_hash) DO UPDATE SET company_id=excluded.company_id,updated_at=excluded.updated_at",
+      ).bind(sessionHash, resolvedCompanyId, now),
+    );
+  }
+  loginBatch.push(
     env.XILIANA_DB.prepare(
       "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?,?)",
     ).bind(
@@ -559,11 +627,12 @@ export async function googleLogin(request, env, body) {
     env.XILIANA_DB.prepare("DELETE FROM mutation_guards WHERE id=?").bind(
       guard,
     ),
-  ]);
+  );
+  await env.XILIANA_DB.batch(loginBatch);
   await ensureSubscriptionSchema(env.XILIANA_DB);
   let showCitasPrompt = false;
   if (!isSuperAdminUser(user)) {
-    const userCid = user.default_company_id || DEFAULT_COMPANY_ID;
+    const userCid = resolvedCompanyId;
     const subRow = await env.XILIANA_DB.prepare(
       "SELECT plan_status FROM company_subscriptions WHERE company_id=? LIMIT 1",
     )

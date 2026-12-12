@@ -79,7 +79,8 @@ export const ADDON_CATALOG = {
 const _subSchemaChecked = new WeakSet();
 
 export async function ensureSubscriptionSchema(db) {
-  if (!db || typeof db !== "object" || _subSchemaChecked.has(db)) return;
+  const cacheKey = db?._rawDb || db;
+  if (!cacheKey || typeof db !== "object" || _subSchemaChecked.has(cacheKey)) return;
   try {
     await db
       .prepare(
@@ -110,7 +111,7 @@ export async function ensureSubscriptionSchema(db) {
       )
       .bind(epoch())
       .run();
-    _subSchemaChecked.add(db);
+    _subSchemaChecked.add(cacheKey);
   } catch {
     // non-fatal
   }

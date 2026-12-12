@@ -15,14 +15,20 @@ const APP_SHELL = [
   "/icons/yape-official.png"
 ];
 
-// 1. Instalación: Precarga del App Shell
+// 1. Instalación: Precarga del App Shell (resiliente por URL con allSettled)
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(APP_SHELL).catch((err) => {
-        console.warn("[SW] Advertencia al precachear recursos:", err);
-      });
-    }).then(() => self.skipWaiting())
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        Promise.allSettled(
+          APP_SHELL.map(async (url) => {
+            const res = await fetch(url, { cache: "no-cache" });
+            if (res && res.ok) await cache.put(url, res);
+          })
+        )
+      )
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -56,6 +62,23 @@ self.addEventListener("notificationclick", (event) => {
   );
 });
 
+async function fetchWithTimeout(req, timeoutMs = 3500) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(req, { signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function offlineFallbackResponse(contentType = "text/plain; charset=utf-8", body = "Sin conexión") {
+  return new Response(body, {
+    status: 503,
+    headers: { "Content-Type": contentType },
+  });
+}
+
 // 4. Intercepción de Peticiones de Red
 self.addEventListener("fetch", (event) => {
   const req = event.request;
@@ -69,37 +92,23 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) {
     if (req.method !== "GET") return; // POST, PUT, DELETE van directos a la red
     event.respondWith(
-      fetch(req).catch(() => {
-        return new Response(
+      fetch(req).catch(() =>
+        offlineFallbackResponse(
+          "application/json; charset=utf-8",
           JSON.stringify({
-            error: "Sin conexión a internet. La información se actualizará al reconectar.",
-            offline: true
-          }),
-          {
-            status: 503,
-            headers: { "Content-Type": "application/json; charset=utf-8" }
-          }
-        );
-      })
+            error: "Sin conexión",
+            offline: true,
+          })
+        )
+      )
     );
     return;
   }
 
-  // B. Peticiones de Navegación HTML (ej. /panel o recargas)
+  // B. Peticiones de Navegación HTML (ej. /panel o recargas) con timeout rápido para 3G lento
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req).catch(async () => {
-        const cached = await caches.match("/panel");
-        return cached || new Response("Sin conexión", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
-      })
-    );
-    return;
-  }
-
-  // B2. Código principal de la app: Network-First para ver cambios al instante al recargar
-  if (["/app.js", "/styles.css", "/roles.css", "/transitions.css"].includes(url.pathname)) {
-    event.respondWith(
-      fetch(req)
+      fetchWithTimeout(req, 3500)
         .then((networkResp) => {
           if (networkResp && networkResp.status === 200 && networkResp.type === "basic") {
             const copy = networkResp.clone();
@@ -107,21 +116,51 @@ self.addEventListener("fetch", (event) => {
           }
           return networkResp;
         })
-        .catch(() => caches.match(req))
+        .catch(async () => {
+          const cached = (await caches.match(req)) || (await caches.match("/panel"));
+          return (
+            cached ||
+            offlineFallbackResponse(
+              "text/html; charset=utf-8",
+              "<!doctype html><html lang='es'><meta charset='utf-8'><title>Sin conexión</title><body><h1>Sin conexión</h1><p>No se pudo cargar el panel. Verifica tu internet e intenta nuevamente.</p></body></html>"
+            )
+          );
+        })
     );
     return;
   }
 
-  // C. Recursos Estáticos (iconos, fuentes): Stale-While-Revalidate
+  // B2. Código principal de la app: Network-First con timeout rápido para 3G lento
+  if (["/app.js", "/styles.css", "/roles.css", "/transitions.css"].includes(url.pathname)) {
+    event.respondWith(
+      fetchWithTimeout(req, 3500)
+        .then((networkResp) => {
+          if (networkResp && networkResp.status === 200 && networkResp.type === "basic") {
+            const copy = networkResp.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          }
+          return networkResp;
+        })
+        .catch(async () => {
+          const cached = await caches.match(req);
+          return cached || offlineFallbackResponse();
+        })
+    );
+    return;
+  }
+
+  // C. Recursos Estáticos (iconos, fuentes): Stale-While-Revalidate sin devolver nunca null/undefined
   event.respondWith(
     caches.match(req).then((cachedResp) => {
-      const fetchPromise = fetch(req).then((networkResp) => {
-        if (networkResp && networkResp.status === 200) {
-          const respClone = networkResp.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, respClone));
-        }
-        return networkResp;
-      }).catch(() => null);
+      const fetchPromise = fetch(req)
+        .then((networkResp) => {
+          if (networkResp && networkResp.status === 200) {
+            const respClone = networkResp.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, respClone));
+          }
+          return networkResp;
+        })
+        .catch(() => cachedResp || offlineFallbackResponse());
 
       return cachedResp || fetchPromise;
     })

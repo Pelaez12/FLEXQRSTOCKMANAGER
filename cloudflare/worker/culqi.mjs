@@ -1,6 +1,11 @@
 import { first, mutate } from "./db.mjs";
-import { epoch, fail } from "./auth.mjs";
+import { epoch, fail, DEFAULT_COMPANY_ID, isSuperAdminUser } from "./auth.mjs";
 import { decryptProviderSecrets } from "./sunat.mjs";
+
+const culqiConfigKey = (companyId = DEFAULT_COMPANY_ID) => {
+  const cid = String(companyId || DEFAULT_COMPANY_ID).trim() || DEFAULT_COMPANY_ID;
+  return cid === DEFAULT_COMPANY_ID ? "culqi_config" : `culqi_config:${cid}`;
+};
 
 export const CULQI_METHODS = ["none", "culqilink", "pos_culqifull", "checkout_api"];
 export const CULQI_API_BASE = "https://api.culqi.com/v2";
@@ -73,7 +78,7 @@ export function validateCulqiKeysFormat({ publicKey = "", secretKey = "", enviro
   return { valid: true, publicKey: pk, secretKey: sk };
 }
 
-export async function getCulqiConfig(env) {
+export async function getCulqiConfig(env, companyId = DEFAULT_COMPANY_ID) {
   const defaults = {
     method: "none",
     environment: "test",
@@ -82,7 +87,8 @@ export async function getCulqiConfig(env) {
     webhook_enabled: false,
     updated_at: null,
   };
-  const row = await first(env.XILIANA_DB, "SELECT value_json FROM business_settings WHERE key='culqi_config'");
+  const cfgKey = culqiConfigKey(companyId);
+  const row = await first(env.XILIANA_DB, "SELECT value_json FROM business_settings WHERE key=?", cfgKey);
   if (!row?.value_json) return defaults;
   try {
     const parsed = JSON.parse(row.value_json);
@@ -102,8 +108,8 @@ export async function getCulqiConfig(env) {
   }
 }
 
-export async function buildCulqiStatus(env, credFields = [], cfgOverride = null) {
-  const cfg = cfgOverride || (await getCulqiConfig(env));
+export async function buildCulqiStatus(env, credFields = [], cfgOverride = null, companyId = DEFAULT_COMPANY_ID) {
+  const cfg = cfgOverride || (await getCulqiConfig(env, companyId));
   const fields = Array.isArray(credFields) ? credFields : [];
 
   const hasTestPk = fields.some((r) => r.provider === "culqi" && r.environment === "test" && r.field === "public_key");
@@ -186,8 +192,13 @@ export async function saveCulqiConfig(env, user, payload = {}) {
   if (!["owner", "support"].includes(user.role)) {
     fail(403, "Solo el propietario o soporte pueden configurar la forma de cobro.");
   }
-  const current = await getCulqiConfig(env);
+  const cid = user?.companyId || DEFAULT_COMPANY_ID;
+  const cfgKey = culqiConfigKey(cid);
+  const current = await getCulqiConfig(env, cid);
   const method = CULQI_METHODS.includes(payload.method) ? payload.method : current.method;
+  if (method === "checkout_api" && user.role !== "owner" && !isSuperAdminUser(user)) {
+    fail(403, "Solo el propietario puede configurar llaves y pasarela Checkout API.");
+  }
   const environment = payload.environment === "live" ? "live" : "test";
   const terminalLabel = String(payload.terminal_label ?? current.terminal_label ?? "POS CulqiFull en tienda")
     .trim()
@@ -218,13 +229,13 @@ export async function saveCulqiConfig(env, user, payload = {}) {
     user,
     "integration.culqi.config",
     "settings",
-    "culqi_config",
+    cfgKey,
     current,
     next,
     [
       env.XILIANA_DB.prepare(
-        "INSERT INTO business_settings(key, value_json) VALUES('culqi_config', ?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json",
-      ).bind(JSON.stringify(next)),
+        "INSERT INTO business_settings(key, value_json) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json",
+      ).bind(cfgKey, JSON.stringify(next)),
     ],
   );
 
@@ -246,7 +257,8 @@ export async function testCulqiConnection(env, user, payload = {}, fetchImpl = f
     fail(403, "Solo el propietario o soporte pueden probar la conexión con Culqi.");
   }
 
-  const cfg = await getCulqiConfig(env);
+  const cid = user?.companyId || DEFAULT_COMPANY_ID;
+  const cfg = await getCulqiConfig(env, cid);
   const target = ["api", "culqilink", "pos_culqifull"].includes(payload.target)
     ? payload.target
     : cfg.method === "culqilink"

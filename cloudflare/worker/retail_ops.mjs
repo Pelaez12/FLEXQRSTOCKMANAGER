@@ -7,7 +7,9 @@ import { getCompanySubscription, assertFeatureUnlocked } from "./plans.mjs";
 const _retailSchemaChecked = new WeakSet();
 
 export async function ensureRetailSchema(db) {
-  if (!db || typeof db !== "object" || _retailSchemaChecked.has(db)) return;
+  if (!db || typeof db !== "object") return;
+  const cacheKey = db._rawDb || db;
+  if (_retailSchemaChecked.has(cacheKey)) return;
   try {
     const checkTable = await db
       .prepare("SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name='supplier_purchases'")
@@ -194,7 +196,7 @@ export async function ensureRetailSchema(db) {
     if (!hasReservedCol) {
       await db.prepare("ALTER TABLE stock_levels ADD COLUMN reserved INTEGER NOT NULL DEFAULT 0").run().catch(() => {});
     }
-    _retailSchemaChecked.add(db);
+    _retailSchemaChecked.add(cacheKey);
   } catch {
     // Non-fatal fallback
   }
@@ -623,25 +625,32 @@ export async function createInventoryAdjustment(env, user, payload) {
   const prod = await first(
     db,
     mc
-      ? `SELECT p.sku, p.name, p.cost_cents, i.price_cents, i.reserved, sl.on_hand, l.is_default, COALESCE(l.display_name,l.name) AS location_name
+      ? `SELECT p.sku, p.name, p.cost_cents, i.price_cents, i.reserved, sl.on_hand, COALESCE(sl.reserved, 0) AS loc_reserved,
+                COALESCE((SELECT SUM(s2.reserved) FROM stock_levels s2 WHERE s2.sku = p.sku), 0) AS sum_loc_reserved,
+                l.is_default, COALESCE(l.display_name,l.name) AS location_name
          FROM products p
          JOIN items i USING(sku)
          JOIN stock_levels sl ON sl.sku = p.sku AND sl.location_id = ?
          JOIN locations l ON l.id = sl.location_id
-         WHERE p.company_id = ? AND p.sku = ?`
-      : `SELECT p.sku, p.name, p.cost_cents, i.price_cents, i.reserved, sl.on_hand, l.is_default, l.name AS location_name
+         WHERE p.company_id = ? AND l.company_id = ? AND p.sku = ?`
+      : `SELECT p.sku, p.name, p.cost_cents, i.price_cents, i.reserved, sl.on_hand, COALESCE(sl.reserved, 0) AS loc_reserved,
+                COALESCE((SELECT SUM(s2.reserved) FROM stock_levels s2 WHERE s2.sku = p.sku), 0) AS sum_loc_reserved,
+                l.is_default, l.name AS location_name
          FROM products p
          JOIN items i USING(sku)
          JOIN stock_levels sl ON sl.sku = p.sku AND sl.location_id = ?
          JOIN locations l ON l.id = sl.location_id
          WHERE p.sku = ?`,
     locationId,
-    ...(mc ? [cid, sku] : [sku]),
+    ...(mc ? [cid, cid, sku] : [sku]),
   );
   if (!prod || prod.on_hand === null) {
     fail(400, "Primero confirma el stock físico de esta prenda en la sede antes de registrar una merma.");
   }
-  const avail = prod.on_hand - (prod.is_default ? prod.reserved || 0 : 0);
+  const legacyRem = prod.is_default
+    ? Math.max(0, Number(prod.reserved || 0) - Number(prod.sum_loc_reserved || 0))
+    : 0;
+  const avail = prod.on_hand - (Number(prod.loc_reserved || 0) + legacyRem);
   if (qty > avail) {
     fail(409, `Solo hay ${avail} unidades disponibles en ${prod.location_name} para dar de baja.`);
   }
@@ -697,7 +706,7 @@ export async function createInventoryAdjustment(env, user, payload) {
           now,
         ),
     ],
-    "EXISTS(SELECT 1 FROM stock_levels WHERE sku=? AND location_id=? AND on_hand>=?)",
+    "EXISTS(SELECT 1 FROM stock_levels WHERE sku=? AND location_id=? AND on_hand - COALESCE(reserved, 0) >= ?)",
     [sku, locationId, qty],
   );
 
@@ -738,12 +747,12 @@ export async function batchBurstCount(env, user, payload) {
   const rows = await all(
     db,
     mc
-      ? `SELECT p.sku, p.cost_cents, i.reserved, sl.on_hand
+      ? `SELECT p.sku, p.cost_cents, i.reserved, sl.on_hand, COALESCE(sl.reserved, 0) AS loc_reserved
          FROM products p
          JOIN items i USING(sku)
          LEFT JOIN stock_levels sl ON sl.sku=p.sku AND sl.location_id=?
          WHERE p.company_id=? AND p.archived_at IS NULL AND p.sku IN (${ph})`
-      : `SELECT p.sku, p.cost_cents, i.reserved, sl.on_hand
+      : `SELECT p.sku, p.cost_cents, i.reserved, sl.on_hand, COALESCE(sl.reserved, 0) AS loc_reserved
          FROM products p
          JOIN items i USING(sku)
          LEFT JOIN stock_levels sl ON sl.sku=p.sku AND sl.location_id=?
@@ -760,6 +769,10 @@ export async function batchBurstCount(env, user, payload) {
   for (const [sku, qty] of bySku.entries()) {
     const cur = map.get(sku);
     if (!cur) continue;
+    const locReserved = Number(cur.loc_reserved || 0);
+    if (qty < locReserved) {
+      fail(409, `La prenda ${sku} tiene ${locReserved} unidad(es) apartadas en esta sede; el conteo no puede ser menor a ${locReserved}.`);
+    }
     const prevQty = cur.on_hand === null || cur.on_hand === undefined ? 0 : Number(cur.on_hand);
     const unitCost = Number(cur.cost_cents || 0);
     const diff = qty - prevQty;
@@ -1054,10 +1067,19 @@ export async function createCreditNoteOrReturn(env, user, payload) {
       ),
   ];
 
-  if (restockInventory) {
+  if (restockInventory && returnLines.length) {
+    const skus = returnLines.map((rl) => rl.sku);
+    const ph = skus.map(() => "?").join(",");
+    const lvlRows = await all(
+      db,
+      `SELECT sku, on_hand FROM stock_levels WHERE location_id=? AND sku IN (${ph})`,
+      locationId,
+      ...skus,
+    );
+    const lvlMap = new Map((lvlRows || []).map((r) => [r.sku, r.on_hand]));
     for (const rl of returnLines) {
-      const curLvl = await first(db, "SELECT on_hand FROM stock_levels WHERE sku=? AND location_id=?", rl.sku, locationId);
-      const nextQty = Number(curLvl?.on_hand || 0) + rl.quantity;
+      const curOnHand = lvlMap.get(rl.sku);
+      const nextQty = Number(curOnHand || 0) + rl.quantity;
       statements.push(
         db
           .prepare(
@@ -1124,6 +1146,8 @@ export async function createCreditNoteOrReturn(env, user, payload) {
     { order_id: orderId },
     { number_formatted: numberFormatted, total_cents: totalRefundCents, sunat_status: sunatRes.sunat_status },
     statements,
+    "COALESCE((SELECT SUM(total_cents) FROM credit_notes WHERE order_id=?), 0) + ? <= (SELECT total_cents FROM orders WHERE id=?)",
+    [orderId, totalRefundCents, orderId],
   );
 
   return {
@@ -1552,6 +1576,47 @@ export async function listLayaways(env, companyId = DEFAULT_COMPANY_ID, opts = {
   };
 }
 
+async function getLayawayById(env, companyId, layawayId) {
+  const db = env.XILIANA_DB;
+  await ensureRetailSchema(db);
+  const mc = await hasMultiCompany(db);
+  const cid = companyOf(companyId);
+  const [row, lns, pms] = await Promise.all([
+    first(
+      db,
+      `SELECT a.*, ${mc ? "COALESCE(l.display_name, l.name)" : "l.name"} AS location_name,
+              o.paid_at AS sale_paid_at, o.total_cents AS sale_total_cents, td.number_formatted AS sale_number_formatted
+       FROM layaway_accounts a
+       LEFT JOIN locations l ON l.id = a.location_id
+       LEFT JOIN orders o ON o.id = a.sale_id
+       LEFT JOIN tax_documents td ON td.order_id = a.sale_id
+       WHERE a.id = ? AND a.company_id = ? LIMIT 1`,
+      layawayId,
+      cid,
+    ),
+    all(db, "SELECT * FROM layaway_lines WHERE layaway_id = ? ORDER BY id ASC", layawayId),
+    all(db, "SELECT * FROM layaway_payments WHERE layaway_id = ? ORDER BY created_at ASC", layawayId),
+  ]);
+  if (!row) return null;
+  const todayIso = todayLimaIsoDate();
+  const salt = env.CREDENTIAL_ENCRYPTION_KEY || "";
+  const sig = await computeLayawaySigHmac(row.id, row.created_at, row.total_cents, salt);
+  const isOverdue = Boolean(row.status === "active" && row.due_date && row.due_date < todayIso);
+  const saleVoucherUrl =
+    row.sale_id && row.sale_paid_at
+      ? `/comprobante/${encodeURIComponent(row.sale_id)}?sig=${encodeURIComponent(await computeVoucherSigHmac(row.sale_id, row.sale_paid_at, row.sale_total_cents, salt))}`
+      : "";
+  return {
+    ...row,
+    is_overdue: isOverdue,
+    public_sig: sig,
+    public_url: `/separado/${encodeURIComponent(row.id)}?sig=${encodeURIComponent(sig)}`,
+    voucher_url: saleVoucherUrl,
+    lines: lns || [],
+    payments: pms || [],
+  };
+}
+
 export async function createLayaway(env, user, p = {}) {
   if (!["owner", "cashier", "support"].includes(user.role)) {
     fail(403, "Tu rol no puede registrar separados ni créditos.");
@@ -1799,6 +1864,13 @@ export async function createLayaway(env, user, p = {}) {
     }
   }
 
+  const layawayChecks = kind === "layaway"
+    ? resolvedLines.map(() => "EXISTS(SELECT 1 FROM stock_levels WHERE sku=? AND location_id=? AND on_hand IS NOT NULL AND on_hand - COALESCE(reserved, 0) >= ?)")
+    : [];
+  const layawayCheckParams = kind === "layaway"
+    ? resolvedLines.flatMap((ln) => [ln.sku, locationId, ln.quantity])
+    : [];
+
   await mutate(
     env,
     user,
@@ -1808,10 +1880,11 @@ export async function createLayaway(env, user, p = {}) {
     null,
     { code, kind, total_cents: totalCents, paid_cents: initialPaymentCents, balance_cents: balanceCents },
     statements,
+    layawayChecks.length ? layawayChecks.join(" AND ") : "1",
+    layawayCheckParams,
   );
 
-  const full = await listLayaways(env, cid);
-  const created = full.accounts.find((a) => a.id === layawayId) || null;
+  const created = await getLayawayById(env, cid, layawayId);
   return {
     message:
       kind === "credit"
@@ -1941,10 +2014,11 @@ export async function payLayawayInstallment(env, user, p = {}) {
     { paid_cents: account.paid_cents, balance_cents: account.balance_cents, status: account.status },
     { paid_cents: newPaid, balance_cents: newBalance, status: isCompleted ? "completed" : "active", sale_id: settledSale?.id || account.sale_id },
     statements,
+    "EXISTS(SELECT 1 FROM layaway_accounts WHERE id=? AND company_id=? AND status='active' AND balance_cents=?)",
+    [account.id, cid, account.balance_cents],
   );
 
-  const full = await listLayaways(env, cid);
-  const updated = full.accounts.find((a) => a.id === account.id) || null;
+  const updated = await getLayawayById(env, cid, account.id);
   return {
     message: isCompleted
       ? settledSale
@@ -2026,14 +2100,16 @@ export async function cancelLayaway(env, user, p = {}) {
     { status: account.status },
     { status: "cancelled", cancel_reason: reason, refund_cash: refundCash },
     statements,
+    "EXISTS(SELECT 1 FROM layaway_accounts WHERE id=? AND company_id=? AND status='active')",
+    [account.id, cid],
   );
 
-  const full = await listLayaways(env, cid);
+  const updated = await getLayawayById(env, cid, account.id);
   return {
     message:
       account.kind === "layaway"
         ? `Separado ${account.code} anulado · Stock liberado nuevamente para venta y web`
         : `Cuenta al crédito ${account.code} cerrada (${reason})`,
-    account: full.accounts.find((a) => a.id === account.id) || null,
+    account: updated,
   };
 }

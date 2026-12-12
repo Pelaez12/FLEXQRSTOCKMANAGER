@@ -2212,3 +2212,139 @@ test("/login.js declara nextParam antes de enviarlo en /auth/google/callback (si
     f.db.close();
   }
 });
+
+test("Regresión aislamiento multi-tenant: trial owner no accede a company-xiliana, /api/users, /api/appointments ni /api/cash ajeno", async () => {
+  const f = fixture();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = googleFetch;
+  try {
+    const xilianaOwner = await loginSession(f, "owner");
+    const xilianaLoc = f.db.sqlite
+      .prepare("SELECT id FROM locations WHERE company_id = 'company-xiliana' LIMIT 1")
+      .get();
+    assert.ok(xilianaLoc?.id, "Xiliana default location must exist");
+
+    // Abrir caja en Xiliana para asegurar que exista sesión de caja en la sede ajena
+    assert.equal(
+      (await call(f, "/api/cash", xilianaOwner, { action: "open", amount_cents: 5000, location_id: xilianaLoc.id })).status,
+      200,
+    );
+
+    const trialOwner = await onboardGoogleUser(f, "trial-iso@gmail.com", "google-trial-iso-sub", "Tienda Trial");
+    assert.notEqual(trialOwner.companyId, "company-xiliana");
+
+    // 1. No puede cambiar ni iniciar sesión en company-xiliana
+    const switchRes = await call(f, "/api/companies/switch", trialOwner, { company_id: "company-xiliana" });
+    assert.equal(switchRes.status, 403);
+
+    const sessRow = f.db.sqlite
+      .prepare("SELECT session_id_hash FROM session_companies WHERE company_id = ? LIMIT 1")
+      .get(trialOwner.companyId);
+    assert.ok(sessRow?.session_id_hash);
+    f.db.sqlite
+      .prepare("UPDATE session_companies SET company_id = 'company-xiliana' WHERE session_id_hash = ?")
+      .run(sessRow.session_id_hash);
+    const hijackedSess = await call(f, "/api/session", trialOwner);
+    assert.equal(hijackedSess.status, 401);
+
+    // Restaurar sesión válida de trialOwner en su propia empresa
+    f.db.sqlite
+      .prepare("UPDATE session_companies SET company_id = ? WHERE session_id_hash = ?")
+      .run(trialOwner.companyId, sessRow.session_id_hash);
+
+    // 2. No puede sobrescribir un usuario de company-xiliana vía POST /api/users
+    const overwriteOwner = await call(f, "/api/users", trialOwner, {
+      id: "owner-initial",
+      email: "fabrizziopelaez91@gmail.com",
+      name: "Hijacked",
+      role: "cashier",
+      active: false,
+    });
+    assert.ok(overwriteOwner.status === 403 || overwriteOwner.status === 400, `expected 403/400, got ${overwriteOwner.status}`);
+    const xilUserAfter = f.db.sqlite
+      .prepare("SELECT name, role, active FROM users WHERE id = 'owner-initial'")
+      .get();
+    assert.equal(xilUserAfter.role, "owner");
+    assert.equal(xilUserAfter.active, 1);
+
+    // 3. Recibe 403 en GET /api/appointments
+    const apptRes = await call(f, "/api/appointments", trialOwner);
+    assert.equal(apptRes.status, 403);
+
+    // 4. No puede leer la caja de company-xiliana vía GET /api/cash?location_id=...
+    const cashRes = await call(f, `/api/cash?location_id=${encodeURIComponent(xilianaLoc.id)}`, trialOwner);
+    if (cashRes.status !== 403) {
+      assert.equal(cashRes.status, 200);
+      const cashJson = await cashRes.json();
+      assert.equal(cashJson.current, null);
+      assert.deepEqual(cashJson.history, []);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+    f.db.close();
+  }
+});
+
+test("Regresión D1 schema cache (_rawDb) y reducción de db_queries en /api/bootstrap", async () => {
+  const f = fixture();
+  let schemaSetupQueries = 0;
+  const rawDb = f.db;
+  // Envolver D1 simulando comportamiento real de D1.batch() para SELECTs y contando PRAGMA/sqlite_master
+  const instrumentedEnv = {
+    ...f.env,
+    XILIANA_DB: {
+      prepare(sql) {
+        if (/\b(PRAGMA|sqlite_master)\b/i.test(sql)) {
+          const orig = rawDb.prepare(sql);
+          return {
+            bind(...p) {
+              orig.bind(...p);
+              return this;
+            },
+            async first() {
+              schemaSetupQueries++;
+              return orig.first();
+            },
+            async all() {
+              schemaSetupQueries++;
+              return orig.all();
+            },
+            async run() {
+              schemaSetupQueries++;
+              return orig.run();
+            },
+          };
+        }
+        const stmt = rawDb.prepare(sql);
+        stmt._isSelect = /^\s*(SELECT|WITH)\b/i.test(sql);
+        return stmt;
+      },
+      async batch(statements) {
+        if (statements.every((s) => s._isSelect)) {
+          return Promise.all(statements.map((s) => s.all()));
+        }
+        return rawDb.batch(statements);
+      },
+    },
+  };
+  try {
+    const owner = await loginSession(f, "owner");
+    const req1 = await worker.fetch(request("/api/bootstrap", owner), instrumentedEnv, { waitUntil() {} });
+    assert.equal(req1.status, 200);
+    const setupAfterFirst = schemaSetupQueries;
+
+    // Segunda llamada consecutiva: _rawDb WeakSet evita repetir PRAGMA/sqlite_master
+    const req2 = await worker.fetch(request("/api/bootstrap", owner), instrumentedEnv, { waitUntil() {} });
+    assert.equal(req2.status, 200);
+    assert.equal(schemaSetupQueries, setupAfterFirst, "Consecutive request must reuse _rawDb schema cache");
+
+    // Verificar reducción significativa de db_queries desde baseline 49 en /api/bootstrap
+    const timing = req2.headers.get("Server-Timing") || "";
+    const match = timing.match(/queries=(\d+)/);
+    assert.ok(match, `Expected Server-Timing queries=<n>, got: ${timing}`);
+    const dbQueries = Number(match[1]);
+    assert.ok(dbQueries < 40, `Expected /api/bootstrap db_queries < 40 (was 49), got ${dbQueries}`);
+  } finally {
+    f.db.close();
+  }
+});

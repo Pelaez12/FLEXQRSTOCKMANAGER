@@ -7,10 +7,15 @@ const esc = (v) =>
         c
       ],
   );
-const cash = (n) =>
-  new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN" }).format(
-    (n || 0) / 100,
-  );
+const PEN_FORMATTER = new Intl.NumberFormat("es-PE", {
+  style: "currency",
+  currency: "PEN",
+});
+const ES_COLLATOR = new Intl.Collator("es", {
+  sensitivity: "base",
+  numeric: true,
+});
+const cash = (n) => PEN_FORMATTER.format((n || 0) / 100);
 const date = (n) =>
   n
     ? new Date(n * 1000).toLocaleString("es-PE", {
@@ -336,7 +341,7 @@ async function openDuplicatesAuditModal() {
   const totalScanned = Number(report?.total_products ?? (state.products || []).length);
 
   const renderEntryRow = (e) => {
-    const thumb = productImgUrl(e.image);
+    const thumb = galleryImageUrl(e.image);
     const statusText = e.archived_at ? "Archivado" : "Activo";
     const originNote = e.source === "barcode"
       ? `Código alternativo: ${e.barcode}${e.location_name ? ` (${e.location_name})` : ""}`
@@ -939,6 +944,44 @@ function parseSpecTokens(raw) {
   return out;
 }
 
+const _inventoryColorGroupCache = new WeakMap();
+
+function getInventoryColorGroupIndex(allProducts) {
+  let index = _inventoryColorGroupCache.get(allProducts);
+  if (index) return index;
+  const byNameCat = new Map();
+  const byNameAll = new Map();
+  for (const sib of allProducts) {
+    if (!sib || sib.archived_at) continue;
+    const normName = normalizeDupName(sib.name);
+    if (!normName) continue;
+    const sibCat = canonicalCategory(sib.category || "");
+    const entry = {
+      sku: sib.sku,
+      size: sib.size || "",
+      available: sib.available,
+      tokens: parseSpecTokens(sib.color),
+    };
+    let allList = byNameAll.get(normName);
+    if (!allList) {
+      allList = [];
+      byNameAll.set(normName, allList);
+    }
+    allList.push(entry);
+
+    const catKey = `${normName}\0${sibCat}`;
+    let catList = byNameCat.get(catKey);
+    if (!catList) {
+      catList = [];
+      byNameCat.set(catKey, catList);
+    }
+    catList.push(entry);
+  }
+  index = { byNameCat, byNameAll };
+  _inventoryColorGroupCache.set(allProducts, index);
+  return index;
+}
+
 function collectInventoryRowColors(product, allProducts = []) {
   const ownColors = parseSpecTokens(product?.color);
   const seen = new Set(ownColors.map((c) => c.toLowerCase()));
@@ -946,21 +989,24 @@ function collectInventoryRowColors(product, allProducts = []) {
   const normName = normalizeDupName(product?.name);
   const curCat = canonicalCategory(product?.category || "");
   if (normName && Array.isArray(allProducts)) {
-    for (const sib of allProducts) {
-      if (!sib || sib.archived_at || sib.sku === product.sku) continue;
-      if (normalizeDupName(sib.name) !== normName) continue;
-      if (curCat && canonicalCategory(sib.category || "") !== curCat) continue;
-      const sibTokens = parseSpecTokens(sib.color);
-      for (const col of sibTokens) {
-        const key = col.toLowerCase();
-        if (seen.has(key)) continue;
-        seen.add(key);
-        siblingColors.push({
-          color: col,
-          sku: sib.sku,
-          size: sib.size || "",
-          available: sib.available,
-        });
+    const index = getInventoryColorGroupIndex(allProducts);
+    const group = curCat
+      ? index.byNameCat.get(`${normName}\0${curCat}`)
+      : index.byNameAll.get(normName);
+    if (group) {
+      for (const sib of group) {
+        if (sib.sku === product.sku) continue;
+        for (const col of sib.tokens) {
+          const key = col.toLowerCase();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          siblingColors.push({
+            color: col,
+            sku: sib.sku,
+            size: sib.size,
+            available: sib.available,
+          });
+        }
       }
     }
   }
@@ -1848,6 +1894,8 @@ const state = {
   layaways: [],
   layawaySummary: null,
   layawayFilter: "active",
+  layawayLimit: 150,
+  offlineReadOnly: false,
   paymentAlerts: [],
   paymentAlertsMeta: null,
   paymentAlertsEnabled: (typeof localStorage !== "undefined" && localStorage.getItem("flexqr-yape-alerts") === "1"),
@@ -2216,6 +2264,83 @@ function companyInitials(raw) {
   if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
   return (words[0][0] + words[1][0]).toUpperCase();
 }
+const OFFLINE_BOOT_CACHE_KEY = "flexqr-offline-bootstrap-v1";
+
+function saveOfflineBootstrapSnapshot(sessionData, bootData) {
+  try {
+    if (typeof localStorage === "undefined" || !bootData || !Array.isArray(bootData.products)) return;
+    localStorage.setItem(
+      OFFLINE_BOOT_CACHE_KEY,
+      JSON.stringify({
+        savedAt: Date.now(),
+        session: sessionData || null,
+        boot: bootData,
+      }),
+    );
+  } catch {}
+}
+
+function readOfflineBootstrapSnapshot() {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const raw = localStorage.getItem(OFFLINE_BOOT_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.boot || !Array.isArray(parsed.boot.products)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function applyBootstrapPayload(boot) {
+  state.locations = boot.locations || [];
+  if (boot.activeLocationId) {
+    state.activeLocationId = boot.activeLocationId;
+    try {
+      localStorage.setItem("flexqr-location", state.activeLocationId);
+    } catch {}
+  }
+  const locationLevels = boot.locationLevels || [];
+  const levelsBySku = new Map(locationLevels.map((row) => [row.sku, row]));
+  const branchProducts = boot.products.map((product) => {
+    const level = levelsBySku.get(product.sku);
+    return level
+      ? {
+          ...product,
+          aggregate_on_hand: product.on_hand,
+          on_hand: level.on_hand,
+          reserved: level.reserved !== undefined ? level.reserved : product.reserved,
+          available: level.available,
+        }
+      : product;
+  });
+  Object.assign(state, {
+    company: boot.company || state.company,
+    companies: Array.isArray(boot.companies) && boot.companies.length ? boot.companies : state.companies,
+    subscription: boot.subscription || state.subscription,
+    planCatalog: boot.planCatalog || state.planCatalog,
+    onboarding: boot.onboarding || state.onboarding,
+    products: branchProducts,
+    sales: boot.sales || [],
+    creditNotes: boot.creditNotes || [],
+    layaways: boot.layaways || [],
+    layawaySummary: boot.layawaySummary || null,
+    purchases: boot.purchases || [],
+    customers: boot.customers || [],
+    dashboard: boot.dashboard || {},
+    cash: boot.cash || {},
+    integrations: boot.integrations || {},
+    users: boot.users || [],
+    audit: boot.audit || [],
+    drafts: boot.drafts || [],
+    credentials: boot.credentials || { available: false, fields: [] },
+    suppliers: boot.suppliers || [],
+    locationLevels,
+    taxConfig: boot.taxConfig || state.taxConfig,
+  });
+}
+
 async function load() {
   if (state.remote) {
     try {
@@ -2226,52 +2351,33 @@ async function load() {
           encodeURIComponent(state.activeLocationId || ""),
       );
       if (boot && Array.isArray(boot.products)) {
-        state.locations = boot.locations || [];
-        if (boot.activeLocationId) {
-          state.activeLocationId = boot.activeLocationId;
-          localStorage.setItem("flexqr-location", state.activeLocationId);
-        }
-        const locationLevels = boot.locationLevels || [];
-        const levelsBySku = new Map(locationLevels.map((row) => [row.sku, row]));
-        const branchProducts = boot.products.map((product) => {
-          const level = levelsBySku.get(product.sku);
-          return level
-            ? {
-                ...product,
-                aggregate_on_hand: product.on_hand,
-                on_hand: level.on_hand,
-                reserved: level.reserved !== undefined ? level.reserved : product.reserved,
-                available: level.available,
-              }
-            : product;
-        });
-        Object.assign(state, {
-          company: boot.company || state.company,
-          companies: Array.isArray(boot.companies) && boot.companies.length ? boot.companies : state.companies,
-          subscription: boot.subscription || state.subscription,
-          planCatalog: boot.planCatalog || state.planCatalog,
-          onboarding: boot.onboarding || state.onboarding,
-          products: branchProducts,
-          sales: boot.sales || [],
-          creditNotes: boot.creditNotes || [],
-          layaways: boot.layaways || [],
-          layawaySummary: boot.layawaySummary || null,
-          purchases: boot.purchases || [],
-          customers: boot.customers || [],
-          dashboard: boot.dashboard || {},
-          cash: boot.cash || {},
-          integrations: boot.integrations || {},
-          users: boot.users || [],
-          audit: boot.audit || [],
-          drafts: boot.drafts || [],
-          credentials: boot.credentials || { available: false, fields: [] },
-          suppliers: boot.suppliers || [],
-          locationLevels,
-          taxConfig: boot.taxConfig || state.taxConfig,
-        });
+        state.offlineReadOnly = false;
+        applyBootstrapPayload(boot);
+        saveOfflineBootstrapSnapshot(
+          {
+            remote: state.remote,
+            user: state.user,
+            company: state.company,
+            companies: state.companies,
+          },
+          boot,
+        );
         return;
       }
     } catch (bootErr) {
+      const isOfflineErr =
+        (typeof navigator !== "undefined" && !navigator.onLine) ||
+        bootErr instanceof TypeError ||
+        /sin conexi[oó]n|network|failed to fetch/i.test(String(bootErr?.message || ""));
+      if (isOfflineErr) {
+        const snap = readOfflineBootstrapSnapshot();
+        if (snap?.boot) {
+          state.offlineReadOnly = true;
+          applyBootstrapPayload(snap.boot);
+          if (typeof document !== "undefined") document.body.classList.add("is-offline");
+          return;
+        }
+      }
       if (!String(bootErr?.message || "").includes("no encontrada")) throw bootErr;
     }
   }
@@ -2448,7 +2554,7 @@ function shell() {
 
   $("#app").innerHTML =
     `<div class="shell">
-      <div class="offline-banner" id="offline-banner">${icon("alert", 15)} Modo sin conexión · Los cambios se sincronizarán al reconectar.</div>
+      <div class="offline-banner" id="offline-banner">${icon("alert", 15)} ${state.offlineReadOnly ? "Modo sin conexión (solo lectura) · Mostrando últimos datos guardados." : "Modo sin conexión · Los cambios se sincronizarán al reconectar."}</div>
       <button class="mobile-shade" data-action="menu" aria-label="Cerrar menú"></button>
       <aside class="sidebar" aria-label="Menú lateral">
         <div class="sidebar-mobile-head">
@@ -2635,6 +2741,7 @@ function nav(route) {
   state.status = "all";
   state.page = 1;
   state.posLimit = 60;
+  state.layawayLimit = 150;
   if ($("#content") && $(".shell")) {
     document.body.classList.remove("menu-open");
     document.querySelectorAll(".nav-item, .bottom-nav-item").forEach((el) => {
@@ -2920,10 +3027,11 @@ function handleBarcodeScan(code) {
       if (input) input.select();
       return;
     }
+    const hadSearch = Boolean(state.search);
     const added = addToCart(match.product.sku);
     if (added) {
       state.search = "";
-      renderContent();
+      if (hadSearch) renderContent();
       const input = $("#list-search");
       if (input) {
         input.value = "";
@@ -3003,10 +3111,8 @@ function inventoryView() {
   if (state.nameSort)
     items.sort(
       (a, b) =>
-        a.name.localeCompare(b.name, "es", {
-          sensitivity: "base",
-          numeric: true,
-        }) * (state.nameSort === "asc" ? 1 : -1) || a.sku.localeCompare(b.sku),
+        ES_COLLATOR.compare(a.name, b.name) * (state.nameSort === "asc" ? 1 : -1) ||
+        a.sku.localeCompare(b.sku),
     );
   const pages = Math.max(1, Math.ceil(items.length / 15));
   state.page = Math.min(state.page, pages);
@@ -3028,7 +3134,7 @@ function inventoryView() {
     }
   }
   const colorList = [...colorCounts.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "es"))
+    .sort((a, b) => b[1] - a[1] || ES_COLLATOR.compare(a[0], b[0]))
     .slice(0, 14);
   const curColorFilter = String(state.colorFilter || "");
 
@@ -3293,6 +3399,10 @@ function layawaysPanelHtml(searchQuery = "") {
     .map(([k, lbl]) => `<button type="button" class="layaway-filter-pill ${filter === k ? "is-active" : ""}" data-layaway-filter="${k}">${lbl}</button>`)
     .join("");
 
+  const layawayLimit = state.layawayLimit || 150;
+  const shownLayaways = visible.slice(0, layawayLimit);
+  const remainingLayaways = visible.length - shownLayaways.length;
+
   return `<section class="card layaway-section-card" id="layaways-board">
     <div class="layaway-section-head">
       <div>
@@ -3313,7 +3423,7 @@ function layawaysPanelHtml(searchQuery = "") {
         ? `<div class="table-wrap"><table>
             <thead><tr><th>Código / Cliente</th><th>Modalidad</th><th>Prendas</th><th>Avance de pago</th><th>Saldo</th><th>Vence</th><th>Acciones rápidas</th></tr></thead>
             <tbody>
-              ${visible
+              ${shownLayaways
                 .map((a) => {
                   const pct = a.total_cents > 0 ? Math.min(100, Math.round((a.paid_cents / a.total_cents) * 100)) : 0;
                   const firstLine = a.lines?.[0];
@@ -3334,7 +3444,7 @@ function layawaysPanelHtml(searchQuery = "") {
                     <td>${statusBadge}</td>
                     <td>
                       <strong>${firstLine ? esc(firstLine.product_name) : "Prendas"}${moreLines > 0 ? ` +${moreLines} más` : ""}</strong>
-                      <div class="date-small">${firstLine ? [firstLine.color, firstLine.size ? "T." + firstLine.size : "", firstLine.quantity + " unid."].filter(Boolean).join(" · ") : ""}</div>
+                      <div class="date-small">${firstLine ? [firstLine.color ? esc(firstLine.color) : "", firstLine.size ? "T." + esc(firstLine.size) : "", firstLine.quantity + " unid."].filter(Boolean).join(" · ") : ""}</div>
                     </td>
                     <td style="min-width:135px;">
                       <div class="layaway-mini-nums"><span>${cash(a.paid_cents)}</span><small>${pct}% de ${cash(a.total_cents)}</small></div>
@@ -3353,7 +3463,7 @@ function layawaysPanelHtml(searchQuery = "") {
                 })
                 .join("")}
             </tbody>
-          </table></div>`
+          </table></div>${remainingLayaways > 0 ? `<div class="toolbar" style="margin-top:10px;justify-content:center"><button type="button" class="button small secondary" data-action="layaway-more">Mostrar más (${remainingLayaways} restantes)</button></div>` : ""}`
         : `<div class="layaway-empty-note">${filter === "active" ? "Aún no tienes separados ni ventas al crédito activos. Selecciona prendas en Punto de venta y pulsa «Separar / Crédito»." : "No hay registros en este filtro."}</div>`
     }
   </section>`;
@@ -3366,7 +3476,7 @@ function layawayCreateModal() {
     nav("pos");
     return;
   }
-  const customerDatalist = `<datalist id="layaway-cust-list">${(state.customers || []).map((c) => `<option value="${esc(c.name)}">${c.doc_number || ""}</option>`).join("")}</datalist>`;
+  const customerDatalist = `<datalist id="layaway-cust-list">${(state.customers || []).map((c) => `<option value="${esc(c.name)}">${esc(c.doc_number || "")}</option>`).join("")}</datalist>`;
   let chosenKind = "layaway";
   let chosenProvider = "cash";
 
@@ -3750,7 +3860,7 @@ function layawayDetailModal(accountOrId) {
       <div class="layaway-detail-block">
         <strong>Prendas / Productos</strong>
         <ul>
-          ${(acct.lines || []).map((l) => `<li><span>${l.quantity}x <strong>${esc(l.product_name)}</strong>${l.color || l.size ? ` (${[l.color, l.size].filter(Boolean).join(" · ")})` : ""}</span><strong>${cash(l.line_total_cents)}</strong></li>`).join("")}
+          ${(acct.lines || []).map((l) => `<li><span>${l.quantity}x <strong>${esc(l.product_name)}</strong>${l.color || l.size ? ` (${[l.color ? esc(l.color) : "", l.size ? esc(l.size) : ""].filter(Boolean).join(" · ")})` : ""}</span><strong>${cash(l.line_total_cents)}</strong></li>`).join("")}
         </ul>
       </div>
 
@@ -10541,6 +10651,10 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
       modalBodyEl.addEventListener("wheel", markManualScroll, { passive: true });
     }
     if (typeof window !== "undefined" && window.visualViewport) {
+      if (typeof window._activeDialogViewportCleanup === "function") {
+        window._activeDialogViewportCleanup();
+        window._activeDialogViewportCleanup = null;
+      }
       const dialogEl = $("#dialog");
       const syncViewportHeight = () => {
         if (!dialogEl || !dialogEl.open) return;
@@ -10555,7 +10669,16 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
           dialogEl.style.maxHeight = "";
         }
       };
+      const cleanupViewport = () => {
+        window.visualViewport.removeEventListener("resize", syncViewportHeight);
+        if (dialogEl) dialogEl.removeEventListener("close", cleanupViewport);
+        if (window._activeDialogViewportCleanup === cleanupViewport) {
+          window._activeDialogViewportCleanup = null;
+        }
+      };
+      window._activeDialogViewportCleanup = cleanupViewport;
       window.visualViewport.addEventListener("resize", syncViewportHeight);
+      if (dialogEl) dialogEl.addEventListener("close", cleanupViewport, { once: true });
       syncViewportHeight();
     }
 
@@ -10785,7 +10908,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
     dupAlertEl.className = `field full dup-alert-slot dup-alert ${isErr ? "is-error" : "is-warn"}`;
     const conflictHtml = conflicts.map((c) => {
       const where = c.match_kind === "barcode"
-        ? `como código alternativo${c.location_name ? ` en ${c.location_name}` : ""} de`
+        ? `como código alternativo${c.location_name ? ` en ${esc(c.location_name)}` : ""} de`
         : "como código principal de";
       return `
         <div class="dup-match-item">
@@ -13723,15 +13846,15 @@ async function kardexModal(filterSku = "") {
     const loadEl = $("#kardex-loading");
     if (loadEl) loadEl.remove();
     if (!bodyEl) return;
-    bodyEl.innerHTML = `
-      <div class="toolbar" style="margin-bottom:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
-        <span class="subtle">${rows.length} movimientos auditables · Costo Promedio Ponderado</span>
-        <button type="button" class="button small primary" id="btn-export-kardex-131">${icon("down", 13)} Exportar Formato 13.1 SUNAT (CSV)</button>
-      </div>
-      ${rows.length
-        ? `<div class="table-wrap" style="max-height:380px;overflow-y:auto"><table><thead><tr><th>Fecha</th><th>Tipo Op. (Tabla 12)</th><th>Documento</th><th>Prenda</th><th>Entrada</th><th>Salida</th><th>Costo Unit.</th><th>Saldo Físico</th></tr></thead><tbody>${rows
-            .map(
-              (r) => `<tr>
+    let kardexLimit = 150;
+    const renderKardexRows = () => {
+      const shown = rows.slice(0, kardexLimit);
+      const remaining = rows.length - shown.length;
+      const tbody = $("#kardex-tbody");
+      if (tbody) {
+        tbody.innerHTML = shown
+          .map(
+            (r) => `<tr>
               <td>${date(r.created_at)}</td>
               <td><span class="badge ${r.direction === "in" ? "stock-green" : "orange"}">${esc(opNames[r.op_type] || r.op_type)}</span></td>
               <td><code>${esc(r.doc_serie)}-${esc(r.doc_number)}</code></td>
@@ -13741,9 +13864,30 @@ async function kardexModal(filterSku = "") {
               <td>${cash(r.unit_cost_cents)}</td>
               <td>${r.balance_qty !== null && r.balance_qty !== undefined ? `<strong>${r.balance_qty}</strong>` : "—"}</td>
             </tr>`,
-            )
-            .join("")}</tbody></table></div>`
+          )
+          .join("");
+      }
+      const moreWrap = $("#kardex-more-wrap");
+      if (moreWrap) {
+        moreWrap.innerHTML =
+          remaining > 0
+            ? `<button type="button" class="button small secondary" id="btn-kardex-more">Mostrar más (${remaining} restantes)</button>`
+            : "";
+        $("#btn-kardex-more")?.addEventListener("click", () => {
+          kardexLimit += 150;
+          renderKardexRows();
+        });
+      }
+    };
+    bodyEl.innerHTML = `
+      <div class="toolbar" style="margin-bottom:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <span class="subtle">${rows.length} movimientos auditables · Costo Promedio Ponderado</span>
+        <button type="button" class="button small primary" id="btn-export-kardex-131">${icon("down", 13)} Exportar Formato 13.1 SUNAT (CSV)</button>
+      </div>
+      ${rows.length
+        ? `<div class="table-wrap" style="max-height:380px;overflow-y:auto"><table><thead><tr><th>Fecha</th><th>Tipo Op. (Tabla 12)</th><th>Documento</th><th>Prenda</th><th>Entrada</th><th>Salida</th><th>Costo Unit.</th><th>Saldo Físico</th></tr></thead><tbody id="kardex-tbody"></tbody></table></div><div id="kardex-more-wrap" style="margin-top:8px;display:flex;justify-content:center"></div>`
         : `<p class="subtle">Aún no hay movimientos en el Kárdex para este filtro.</p>`}`;
+    if (rows.length) renderKardexRows();
 
     $("#btn-export-kardex-131")?.addEventListener("click", () => {
       const csvRows = [
@@ -14899,6 +15043,7 @@ document.addEventListener("click", async (e) => {
     }
     if (el.dataset.layawayFilter) {
       state.layawayFilter = el.dataset.layawayFilter;
+      state.layawayLimit = 150;
       renderContent(true);
       return;
     }
@@ -14927,6 +15072,10 @@ document.addEventListener("click", async (e) => {
     if (action === "pos-more") {
       state.posLimit = (state.posLimit || 60) + 60;
       renderContent();
+    }
+    if (action === "layaway-more") {
+      state.layawayLimit = (state.layawayLimit || 150) + 150;
+      renderContent(true);
     }
     if (action === "sales-load-more") {
       el.disabled = true;
@@ -16105,6 +16254,25 @@ if (typeof window !== "undefined") {
   // Service Worker Registration
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
+      let pendingSwReload = false;
+      const canAutoReload = () =>
+        !(state.cart && state.cart.size > 0) && !document.querySelector("#dialog[open]");
+      const scheduleSwReload = () => {
+        if (canAutoReload()) {
+          toast("Nueva versión disponible · Actualizando…");
+          setTimeout(() => {
+            if (canAutoReload()) window.location.reload();
+            else pendingSwReload = true;
+          }, 1500);
+        } else {
+          pendingSwReload = true;
+          toast("Nueva versión lista · Se aplicará al finalizar la venta actual");
+        }
+      };
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (pendingSwReload) return;
+        scheduleSwReload();
+      });
       navigator.serviceWorker
         .register("/sw.js")
         .then((reg) => {
@@ -16113,8 +16281,7 @@ if (typeof window !== "undefined") {
             if (newWorker) {
               newWorker.addEventListener("statechange", () => {
                 if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
-                  toast("Nueva versión disponible · Actualizando…");
-                  setTimeout(() => window.location.reload(), 1500);
+                  scheduleSwReload();
                 }
               });
             }
@@ -16179,9 +16346,33 @@ try {
     }
   }
 } catch (err) {
-  $("#app").innerHTML =
-    `<div class="boot"><h1>No se pudo abrir el espacio</h1><p>${esc(err.message)}</p><button class="button" id="retry">Reintentar</button></div>`;
-  $("#retry").onclick = () => location.reload();
+  const isOfflineBoot =
+    (typeof navigator !== "undefined" && !navigator.onLine) ||
+    err instanceof TypeError ||
+    /sin conexi[oó]n|network|failed to fetch/i.test(String(err?.message || ""));
+  const cachedSnap = isOfflineBoot ? readOfflineBootstrapSnapshot() : null;
+  if (cachedSnap?.boot) {
+    state.offlineReadOnly = true;
+    state.remote = Boolean(cachedSnap.session?.remote ?? true);
+    if (cachedSnap.session?.user) state.user = cachedSnap.session.user;
+    if (cachedSnap.session?.company) state.company = cachedSnap.session.company;
+    if (Array.isArray(cachedSnap.session?.companies)) state.companies = cachedSnap.session.companies;
+    state.mode = state.remote ? "real" : state.mode;
+    state.route =
+      state.user?.role === "cashier"
+        ? "pos"
+        : state.user?.role === "inventory"
+          ? "inventory"
+          : "dashboard";
+    applyBootstrapPayload(cachedSnap.boot);
+    document.body.classList.add("is-offline");
+    shell();
+    toast("Modo sin conexión (solo lectura) · Mostrando últimos datos guardados");
+  } else {
+    $("#app").innerHTML =
+      `<div class="boot"><h1>No se pudo abrir el espacio</h1><p>${esc(err.message)}</p><button class="button" id="retry">Reintentar</button></div>`;
+    $("#retry").onclick = () => location.reload();
+  }
 }
 }
 

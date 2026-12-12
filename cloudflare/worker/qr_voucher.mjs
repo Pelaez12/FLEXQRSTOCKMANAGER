@@ -391,7 +391,7 @@ export async function renderPublicVoucherHtml(env, orderId, sig) {
       issued_at: row.issued_at || row.paid_at,
       customer_doc_type: row.customer_doc_type || "0",
       customer_doc_number: row.customer_doc_number || "00000000",
-      digest_value: row.digest_value || expectedSig,
+      digest_value: row.digest_value || "",
     },
     row.total_cents,
     row.paid_at,

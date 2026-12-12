@@ -4,6 +4,42 @@ import { epoch, fail, DEFAULT_COMPANY_ID } from "./auth.mjs";
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
+export function assertSafeExternalWebhookUrl(urlStr, label = "URL externa") {
+  const raw = String(urlStr || "").trim();
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    fail(400, `${label} no es una URL válida.`);
+  }
+  if (parsed.protocol !== "https:") {
+    fail(400, `${label} debe usar HTTPS.`);
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    !host ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".internal") ||
+    host.endsWith(".local") ||
+    host === "0.0.0.0" ||
+    host === "::" ||
+    host === "::1" ||
+    host.startsWith("::ffff:") ||
+    host.startsWith("fe80:") ||
+    host.startsWith("fc") ||
+    host.startsWith("fd") ||
+    /^127\./.test(host) ||
+    /^10\./.test(host) ||
+    /^169\.254\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+  ) {
+    fail(400, `${label} no puede apuntar a direcciones locales o privadas.`);
+  }
+  return raw;
+}
+
 function toBase64(bytes) {
   let binary = "";
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -230,7 +266,7 @@ export async function lookupIdentity(env, user, payload) {
       let liveError = "";
       try {
         const endpoint = customUrl.startsWith("http")
-          ? `${customUrl.replace(/\/$/, "")}?numero=${encodeURIComponent(number)}`
+          ? `${assertSafeExternalWebhookUrl(customUrl, "URL de consulta RENIEC").replace(/\/$/, "")}?numero=${encodeURIComponent(number)}`
           : `https://api.apis.net.pe/v2/reniec/dni?numero=${encodeURIComponent(number)}`;
         const r = await fetch(endpoint, {
           headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
@@ -323,7 +359,7 @@ export async function lookupIdentity(env, user, payload) {
       let liveError = "";
       try {
         const endpoint = customUrl.startsWith("http")
-          ? `${customUrl.replace(/\/$/, "")}?numero=${encodeURIComponent(number)}`
+          ? `${assertSafeExternalWebhookUrl(customUrl, "URL de consulta RUC").replace(/\/$/, "")}?numero=${encodeURIComponent(number)}`
           : `https://api.apis.net.pe/v2/sunat/ruc?numero=${encodeURIComponent(number)}`;
         const r = await fetch(endpoint, {
           headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
@@ -1136,6 +1172,8 @@ export async function saveTaxConfig(env, user, payload) {
   const boletaLast = Math.max(0, Math.min(99999998, Math.floor(Number(payload.boleta_last_number ?? current.boleta_last_number ?? 0) || 0)));
   const facturaLast = Math.max(0, Math.min(99999998, Math.floor(Number(payload.factura_last_number ?? current.factura_last_number ?? 0) || 0)));
 
+  const rawPseUrl = String(payload.pse_url ?? current.pse_url ?? "").trim().slice(0, 300);
+  const safePseUrl = rawPseUrl ? assertSafeExternalWebhookUrl(rawPseUrl, "URL PSE") : "";
   const next = {
     ruc,
     legal_name: legalName,
@@ -1149,7 +1187,7 @@ export async function saveTaxConfig(env, user, payload) {
     environment: payload.environment === "live" ? "live" : "test",
     doc_mode: docMode,
     auto_send_sunat: docMode === "nv_only" ? false : payload.auto_send_sunat !== false,
-    pse_url: String(payload.pse_url ?? current.pse_url ?? "").trim().slice(0, 300),
+    pse_url: safePseUrl,
     continuity_mode: continuityMode,
     boleta_serie: boletaSerie,
     factura_serie: facturaSerie,
@@ -1263,6 +1301,7 @@ export async function transmitToSunat(env, doc, lines, config) {
   // Enlace PSE opcional secundario (solo si el propietario decidió explícitamente colocar una URL PSE)
   if (pseUrl) {
     try {
+      assertSafeExternalWebhookUrl(pseUrl, "URL PSE");
       const r = await fetch(pseUrl, {
         method: "POST",
         headers: {

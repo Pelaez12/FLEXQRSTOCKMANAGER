@@ -3319,3 +3319,89 @@ test("Página pública /citas (estilo Calendly + Google Ads) y POST /api/public/
     f.db.close();
   }
 });
+
+test("Regresión GET /comprobante/:id para Nota de Venta sin digest_value devuelve HTTP 200 sin ReferenceError", async () => {
+  const f = fixture();
+  try {
+    const owner = await loginSession(f, "owner");
+    assert.equal(
+      (await call(f, "/api/products", owner, {
+        sku: "NV-TEST-01",
+        name: "Blusa Seda Nota",
+        category: "Blusas",
+        price_cents: 8000,
+        quantity: 5,
+      })).status,
+      200,
+    );
+    assert.equal((await call(f, "/api/cash", owner, { action: "open", amount_cents: 10000 })).status, 200);
+
+    const saleRes = await call(f, "/api/sales", owner, {
+      request_id: "SALE-NV-NO-DIGEST-1",
+      items: [{ sku: "NV-TEST-01", quantity: 1 }],
+      method: "cash",
+      doc_type: "NV",
+      customer: "Cliente Nota",
+      received_cents: 8000,
+    });
+    assert.equal(saleRes.status, 200);
+    const saleJson = await saleRes.json();
+    assert.ok(saleJson.voucher_url?.startsWith("/comprobante/"), `Expected voucher_url, got ${saleJson.voucher_url}`);
+    // Garantizar que sea Nota de Venta sin digest_value en tax_documents
+    f.db.sqlite.prepare("DELETE FROM tax_documents WHERE order_id = ?").run(saleJson.id);
+
+    const voucherRes = await worker.fetch(new Request(origin + saleJson.voucher_url), f.env, { waitUntil() {} });
+    assert.equal(voucherRes.status, 200);
+    const html = await voucherRes.text();
+    assert.match(html, /NOTA DE VENTA/i);
+    assert.doesNotMatch(html, /ReferenceError/);
+  } finally {
+    f.db.close();
+  }
+});
+
+test("Regresión rendimiento O(N) collectInventoryRowColors sobre catálogo de 2,000 productos (< 200ms)", () => {
+  const appJs = readFileSync(new URL("app/app.js", root), "utf8");
+  const fnStart = appJs.indexOf("function parseSpecTokens(");
+  const fnEnd = appJs.indexOf("function collectPreviewVariantSummary(");
+  assert.ok(fnStart > 0 && fnEnd > fnStart);
+
+  const sandbox = {
+    normalizeDupName: (raw) =>
+      String(raw || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .trim(),
+    canonicalCategory: (raw) => String(raw || "").trim().toLowerCase(),
+    esc: (v) => String(v ?? ""),
+    resolveColorHex: () => "#38bdf8",
+  };
+  vm.runInNewContext(appJs.slice(fnStart, fnEnd), sandbox);
+
+  const palette = ["Negro", "Blanco", "Celeste", "Rosa", "Vino"];
+  const catalog = [];
+  for (let i = 0; i < 2000; i++) {
+    const modelIdx = Math.floor(i / 4);
+    catalog.push({
+      sku: `SKU-${String(i).padStart(4, "0")}`,
+      name: `Vestido Modelo ${modelIdx}`,
+      category: modelIdx % 2 === 0 ? "Vestidos cortos" : "Vestidos largos",
+      color: palette[i % palette.length],
+      size: "S",
+      archived_at: null,
+    });
+  }
+
+  const t0 = performance.now();
+  let multiCount = 0;
+  for (let i = 0; i < catalog.length; i++) {
+    const info = sandbox.collectInventoryRowColors(catalog[i], catalog);
+    if (info.isMultiColor && info.totalColors === 4) multiCount++;
+  }
+  const elapsedMs = performance.now() - t0;
+
+  assert.equal(multiCount, 2000);
+  assert.ok(elapsedMs < 200, `Expected 2,000 lookups in < 200ms, took ${elapsedMs.toFixed(1)}ms`);
+});

@@ -45,7 +45,8 @@ for (const app of SUPPORTED_BANK_APPS) {
 const ID_TO_BANK = new Map(SUPPORTED_BANK_APPS.map((a) => [a.id, a]));
 
 export async function ensurePaymentPushSchema(db) {
-  if (!db || typeof db !== "object" || _pushSchemaChecked.has(db)) return;
+  const cacheKey = db?._rawDb || db;
+  if (!cacheKey || typeof db !== "object" || _pushSchemaChecked.has(cacheKey)) return;
   try {
     const locCols = (await db.prepare("SELECT name FROM pragma_table_info('locations')").all())?.results || [];
     const colSet = new Set(locCols.map((c) => c.name));
@@ -118,7 +119,7 @@ export async function ensurePaymentPushSchema(db) {
       `CREATE INDEX IF NOT EXISTS idx_vpp_company_dedup ON verified_push_payments(company_id, dedup_key, received_at DESC)`,
     ];
     for (const sql of ddl) await db.prepare(sql).run();
-    _pushSchemaChecked.add(db);
+    _pushSchemaChecked.add(cacheKey);
   } catch {
     // non-fatal
   }
@@ -424,7 +425,12 @@ export async function ingestPaymentPushWebhook(env, request, body = {}) {
   const cfg = await first(db, "SELECT * FROM payment_push_config WHERE webhook_token = ? LIMIT 1", token);
   if (!cfg) fail(401, "Token de vinculación inválido o revocado.");
   const rawSummary = cleanStr(`${body.title || ""} ${body.text || body.message || ""}`, 120);
-  const nowTs = Number.isInteger(body.test_epoch) ? body.test_epoch : epoch();
+  const isUnitTest =
+    env?.ALLOW_TEST_EPOCH === "1" ||
+    env?.SUNAT_MOCK === "1" ||
+    (typeof process !== "undefined" && Boolean(process.env?.NODE_TEST_CONTEXT));
+  const isProdOrigin = String(env?.APP_ORIGIN || "").includes("comunidadfortaleza.com");
+  const nowTs = (isUnitTest || !isProdOrigin) && Number.isInteger(body.test_epoch) ? body.test_epoch : epoch();
   await db.prepare("UPDATE payment_push_config SET last_heartbeat_at=? WHERE company_id=?").bind(nowTs, cfg.company_id).run().catch(() => {});
 
   if (!cfg.enabled) {

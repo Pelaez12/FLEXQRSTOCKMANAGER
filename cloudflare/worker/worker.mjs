@@ -276,6 +276,7 @@ const assetEtags = new Map(
 );
 function instrumentDb(rawDb, trace) {
   if (!rawDb || typeof rawDb.prepare !== "function") return rawDb;
+  const base = rawDb._rawDb || rawDb;
   const wrapStmt = (st) => {
     let current = st;
     const wrapped = {
@@ -317,20 +318,21 @@ function instrumentDb(rawDb, trace) {
     return wrapped;
   };
   return {
+    _rawDb: base,
     prepare(sql) {
-      return wrapStmt(rawDb.prepare(sql));
+      return wrapStmt(base.prepare(sql));
     },
     async batch(statements) {
       const t0 = performance.now();
       try {
-        return await rawDb.batch(statements.map((s) => (s && s._raw ? s._raw : s)));
+        return await base.batch(statements.map((s) => (s && s._raw ? s._raw : s)));
       } finally {
         trace.dbCount += 1;
         trace.dbMs += performance.now() - t0;
       }
     },
-    ...(typeof rawDb.exec === "function" ? { exec: (...args) => rawDb.exec(...args) } : {}),
-    ...(typeof rawDb.dump === "function" ? { dump: (...args) => rawDb.dump(...args) } : {}),
+    ...(typeof base.exec === "function" ? { exec: (...args) => base.exec(...args) } : {}),
+    ...(typeof base.dump === "function" ? { dump: (...args) => base.dump(...args) } : {}),
   };
 }
 const parsePageParams = (url, maxLimit = 500) => {
@@ -453,21 +455,23 @@ async function buildSanitizedD1Backup(env) {
   const db = env?.XILIANA_DB;
   const now = epoch();
   const safeQueries = [
-    ["companies", "SELECT * FROM companies"],
-    ["company_subscriptions", "SELECT * FROM company_subscriptions"],
-    ["business_appointments", "SELECT * FROM business_appointments"],
-    ["users", "SELECT id,email,name,role,active,created_at FROM users"],
-    ["company_memberships", "SELECT * FROM company_memberships"],
-    ["locations", "SELECT * FROM locations"],
-    ["products", "SELECT * FROM products"],
-    ["items", "SELECT * FROM items"],
-    ["stock_levels", "SELECT * FROM stock_levels"],
-    ["sales", "SELECT * FROM sales"],
-    ["sale_items", "SELECT * FROM sale_items"],
-    ["customers", "SELECT * FROM customers"],
-    ["suppliers", "SELECT * FROM suppliers"],
-    ["layaways", "SELECT * FROM layaways"],
-    ["layaway_payments", "SELECT * FROM layaway_payments"],
+    ["companies", "SELECT * FROM companies LIMIT 5000"],
+    ["company_subscriptions", "SELECT * FROM company_subscriptions LIMIT 5000"],
+    ["business_appointments", "SELECT * FROM business_appointments LIMIT 5000"],
+    ["users", "SELECT id,email,name,role,active,created_at FROM users LIMIT 5000"],
+    ["company_memberships", "SELECT * FROM company_memberships LIMIT 5000"],
+    ["locations", "SELECT * FROM locations LIMIT 5000"],
+    ["products", "SELECT * FROM products LIMIT 5000"],
+    ["items", "SELECT * FROM items LIMIT 5000"],
+    ["stock_levels", "SELECT * FROM stock_levels LIMIT 5000"],
+    ["orders", "SELECT * FROM orders LIMIT 5000"],
+    ["order_lines", "SELECT * FROM order_lines LIMIT 5000"],
+    ["sale_meta", "SELECT * FROM sale_meta LIMIT 5000"],
+    ["tax_documents", "SELECT * FROM tax_documents LIMIT 5000"],
+    ["customers", "SELECT * FROM customers LIMIT 5000"],
+    ["suppliers", "SELECT * FROM suppliers LIMIT 5000"],
+    ["layaway_accounts", "SELECT * FROM layaway_accounts LIMIT 5000"],
+    ["layaway_payments", "SELECT * FROM layaway_payments LIMIT 5000"],
   ];
   const tables = {};
   const rowCounts = {};
@@ -1147,7 +1151,7 @@ export default {
               : { available: false, fields: [] };
             const fields = credStatus.fields || [];
             const culqiStatus = ["owner", "support"].includes(user.role)
-              ? await buildCulqiStatus(env, fields)
+              ? await buildCulqiStatus(env, fields, null, cid)
               : null;
             return finalize(
               response(
@@ -1222,6 +1226,7 @@ export default {
             return finalize(response(await getPaymentPushConfig(env, user)));
           }
           if (path === "/api/appointments") {
+            if (!isSuperAdminUser(user)) fail(403, "Acceso restringido a superadministrador.");
             return finalize(response(await listAppointments(env, user)));
           }
           if (path === "/api/credit-notes/xml") {
@@ -1287,6 +1292,10 @@ export default {
             const locId = mc
               ? await resolveCompanyLocationId(db, cid, url.searchParams.get("location_id"))
               : (url.searchParams.get("location_id") || "location-main");
+            if (mc && locId) {
+              const validLoc = await first(db, "SELECT id FROM locations WHERE id=? AND company_id=?", locId, cid);
+              if (!validLoc) fail(403, "No tienes acceso a esta sede.");
+            }
             const [current, history, movements] = await Promise.all([
               cashSession(env, locId, cid),
               all(
@@ -1409,7 +1418,7 @@ export default {
               mc ? first(db, "SELECT COUNT(*) amount FROM product_images pi JOIN products p USING(sku) WHERE p.company_id=?", cid) : first(db, "SELECT COUNT(*) amount FROM product_images"),
             ]);
             const fields = credStatus.fields || [];
-            const culqiStatus = await buildCulqiStatus(env, fields);
+            const culqiStatus = await buildCulqiStatus(env, fields, null, cid);
             const reniecLive = fields.some(
               (r) => r.provider === "reniec" && r.environment === "live" && r.field === "token",
             );
@@ -1488,7 +1497,10 @@ export default {
           else if (path === "/api/payment-alerts/config") result = await savePaymentPushConfig(env, user, p);
           else if (path === "/api/payment-alerts/claim") result = await claimPaymentAlert(env, user, p);
           else if (path === "/api/payment-alerts/test") result = await sendTestPaymentAlert(env, user, p);
-          else if (path === "/api/appointments/status") result = await updateAppointmentStatus(env, user, p);
+          else if (path === "/api/appointments/status") {
+            if (!isSuperAdminUser(user)) fail(403, "Acceso restringido a superadministrador.");
+            result = await updateAppointmentStatus(env, user, p);
+          }
           else if (path === "/api/pos/blind-close") result = await blindCloseCashByCashier(env, user, p);
           else if (path === "/api/locations") result = await saveLocation(env,user,p);
           else if (path === "/api/products/details") result = await updateProductDetails(env,user,p);
