@@ -106,7 +106,7 @@ async function boot() {
               },
               body: JSON.stringify({
                 credential: result.credential,
-                onboarding: nextParam !== "/conectar-apk",
+                onboarding: nextParam !== "/conectar-apk" && isOnboarding,
               }),
             });
             const data = await r.json();

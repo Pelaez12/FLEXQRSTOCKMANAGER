@@ -14,6 +14,7 @@ import android.widget.Button;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final int REQ_PERMISSIONS = 101;
@@ -128,6 +129,27 @@ public class MainActivity extends Activity {
         handleIncomingIntent(intent);
     }
 
+    private static boolean isTrustedPairingUrl(String url) {
+        if (url == null) return false;
+        String trimmed = url.trim();
+        if (trimmed.isEmpty()) return false;
+        Uri parsed = Uri.parse(trimmed);
+        if (parsed == null || !"https".equalsIgnoreCase(parsed.getScheme())) {
+            return false;
+        }
+        String userInfo = parsed.getUserInfo();
+        if (userInfo != null && !userInfo.isEmpty()) {
+            return false;
+        }
+        String host = parsed.getHost();
+        if (host == null) return false;
+        String normalizedHost = host.trim().toLowerCase(Locale.ROOT);
+        return "stock.comunidadfortaleza.com".equals(normalizedHost)
+            || "comunidadfortaleza.com".equals(normalizedHost)
+            || (normalizedHost.endsWith(".comunidadfortaleza.com")
+                && normalizedHost.length() > ".comunidadfortaleza.com".length());
+    }
+
     private void handleIncomingIntent(Intent intent) {
         if (intent == null) return;
         Uri data = intent.getData();
@@ -136,8 +158,14 @@ public class MainActivity extends Activity {
             String url = data.getQueryParameter("url");
             String email = data.getQueryParameter("email");
             String company = data.getQueryParameter("company");
+            if (!isTrustedPairingUrl(url)) {
+                prefs.setLastLog("Bloqueado por seguridad: URL de vinculación no autorizada.");
+                Toast.makeText(this, "URL de vinculación rechazada por seguridad", Toast.LENGTH_LONG).show();
+                refreshStatus();
+                return;
+            }
             if (token != null && !token.trim().isEmpty()) {
-                prefs.savePairing(url, token, email, company);
+                prefs.savePairing(url.trim(), token, email, company);
                 prefs.setLastLog("Conectado automáticamente con " + (email != null ? email : "tu Gmail de dueño") + ".");
                 Toast.makeText(this, "Conectado a " + (company != null ? company : "FLEXQR"), Toast.LENGTH_LONG).show();
             }

@@ -3405,3 +3405,87 @@ test("Regresión rendimiento O(N) collectInventoryRowColors sobre catálogo de 2
   assert.equal(multiCount, 2000);
   assert.ok(elapsedMs < 200, `Expected 2,000 lookups in < 200ms, took ${elapsedMs.toFixed(1)}ms`);
 });
+
+test("Regresión Wave 2 (b): retryInvoice bloquea con 409 el reenvío de comprobante ya aceptado por SUNAT", async () => {
+  const f = fixture();
+  try {
+    const owner = await loginSession(f, "owner");
+    assert.equal(
+      (await call(f, "/api/products", owner, {
+        sku: "SKU-RETRY-409",
+        name: "Vestido Retry Guard",
+        category: "Vestidos",
+        price_cents: 10000,
+        quantity: 4,
+      })).status,
+      200,
+    );
+    assert.equal((await call(f, "/api/cash", owner, { action: "open", amount_cents: 10000 })).status, 200);
+
+    const saleRes = await call(f, "/api/sales", owner, {
+      request_id: "SALE-RETRY-409-1",
+      items: [{ sku: "SKU-RETRY-409", quantity: 1 }],
+      method: "cash",
+      doc_type: "03",
+      customer: "Cliente Boleta Aceptada",
+      received_cents: 10000,
+    });
+    assert.equal(saleRes.status, 200);
+    const saleJson = await saleRes.json();
+    const docRow = f.db.sqlite.prepare("SELECT sunat_status FROM tax_documents WHERE order_id = ?").get(saleJson.id);
+    assert.equal(docRow?.sunat_status, "accepted");
+
+    const retryRes = await call(f, "/api/invoices/retry", owner, { order_id: saleJson.id });
+    assert.equal(retryRes.status, 409);
+    const retryBody = await retryRes.json();
+    assert.match(retryBody.error || "", /aceptado por SUNAT/i);
+  } finally {
+    f.db.close();
+  }
+});
+
+test("Regresión Wave 2 (c): GET /comprobante/:id usa data-action='print-voucher' sin onclick inline y GET /voucher-print.js sirve JS válido", async () => {
+  const f = fixture();
+  try {
+    const owner = await loginSession(f, "owner");
+    assert.equal(
+      (await call(f, "/api/products", owner, {
+        sku: "SKU-CSP-PRINT-1",
+        name: "Blusa CSP Print",
+        category: "Blusas",
+        price_cents: 7500,
+        quantity: 3,
+      })).status,
+      200,
+    );
+    assert.equal((await call(f, "/api/cash", owner, { action: "open", amount_cents: 5000 })).status, 200);
+
+    const saleRes = await call(f, "/api/sales", owner, {
+      request_id: "SALE-CSP-PRINT-1",
+      items: [{ sku: "SKU-CSP-PRINT-1", quantity: 1 }],
+      method: "cash",
+      doc_type: "NV",
+      customer: "Cliente CSP Print",
+      received_cents: 7500,
+    });
+    assert.equal(saleRes.status, 200);
+    const saleJson = await saleRes.json();
+
+    const voucherRes = await worker.fetch(new Request(origin + saleJson.voucher_url), f.env, { waitUntil() {} });
+    assert.equal(voucherRes.status, 200);
+    const html = await voucherRes.text();
+    assert.doesNotMatch(html, /onclick\s*=\s*["']window\.print/i);
+    assert.match(html, /data-action="print-voucher"/);
+    assert.match(html, /<script[^>]+src="\/voucher-print\.js"/);
+
+    const jsRes = await worker.fetch(new Request(`${origin}/voucher-print.js`), f.env, { waitUntil() {} });
+    assert.equal(jsRes.status, 200);
+    assert.match(jsRes.headers.get("Content-Type") || "", /javascript/i);
+    const jsCode = await jsRes.text();
+    assert.doesNotThrow(() => new vm.Script(jsCode));
+    assert.match(jsCode, /print-voucher/);
+    assert.match(jsCode, /window\.print/);
+  } finally {
+    f.db.close();
+  }
+});

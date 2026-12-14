@@ -231,13 +231,10 @@ export const CREDIT_NOTE_REASONS = {
 // ============================================================================
 // 1. Compras Híbridas en 2 Velocidades (Boutiques / Calzado / Retail General)
 // ============================================================================
-export async function listPurchases(env, companyId = DEFAULT_COMPANY_ID) {
-  const db = env.XILIANA_DB;
-  await ensureRetailSchema(db);
+export function purchaseListQuerySpec(companyId = DEFAULT_COMPANY_ID) {
   const cid = companyOf(companyId);
-  const rows = await all(
-    db,
-    `SELECT sp.*, COALESCE(s.display_name, s.name, 'Compra directa / Sin proveedor') AS supplier_name,
+  return {
+    sql: `SELECT sp.*, COALESCE(s.display_name, s.name, 'Compra directa / Sin proveedor') AS supplier_name,
             COALESCE(l.display_name, l.name, 'Sede principal') AS location_name
      FROM supplier_purchases sp
      LEFT JOIN suppliers s ON s.id = sp.supplier_id
@@ -245,22 +242,30 @@ export async function listPurchases(env, companyId = DEFAULT_COMPANY_ID) {
      WHERE sp.company_id = ?
      ORDER BY sp.created_at DESC, sp.id DESC
      LIMIT 200`,
-    cid,
-  ).catch(() => []);
-  if (!rows.length) return [];
+    params: [cid],
+    optional: true,
+  };
+}
+
+export function purchaseLinesQuerySpec(rows) {
+  if (!rows || !rows.length) return null;
   const ids = rows.map((r) => r.id);
   const ph = ids.map(() => "?").join(",");
-  const lines = await all(
-    db,
-    `SELECT pl.*, p.name, p.size, p.color, p.category, i.price_cents
+  return {
+    sql: `SELECT pl.*, p.name, p.size, p.color, p.category, i.price_cents
      FROM supplier_purchase_lines pl
      LEFT JOIN products p ON p.sku = pl.sku
      LEFT JOIN items i ON i.sku = pl.sku
      WHERE pl.purchase_id IN (${ph})`,
-    ...ids,
-  ).catch(() => []);
+    params: ids,
+    optional: true,
+  };
+}
+
+export function formatPurchasesRows(rows, lines) {
+  if (!rows || !rows.length) return [];
   const byPurchase = new Map();
-  for (const ln of lines) {
+  for (const ln of lines || []) {
     let arr = byPurchase.get(ln.purchase_id);
     if (!arr) {
       arr = [];
@@ -277,6 +282,17 @@ export async function listPurchases(env, companyId = DEFAULT_COMPANY_ID) {
       lines: pLines,
     };
   });
+}
+
+export async function listPurchases(env, companyId = DEFAULT_COMPANY_ID) {
+  const db = env.XILIANA_DB;
+  await ensureRetailSchema(db);
+  const spec = purchaseListQuerySpec(companyId);
+  const rows = await all(db, spec.sql, ...spec.params).catch(() => []);
+  const lineSpec = purchaseLinesQuerySpec(rows);
+  if (!lineSpec) return [];
+  const lines = await all(db, lineSpec.sql, ...lineSpec.params).catch(() => []);
+  return formatPurchasesRows(rows, lines);
 }
 
 export async function createPurchase(env, user, payload) {
@@ -830,13 +846,10 @@ export async function batchBurstCount(env, user, payload) {
 // ============================================================================
 // 3. Notas de Crédito UBL 2.1 (07) Directas a SUNAT y Cambios / Devoluciones
 // ============================================================================
-export async function listCreditNotes(env, companyId = DEFAULT_COMPANY_ID) {
-  const db = env.XILIANA_DB;
-  await ensureRetailSchema(db);
+export function creditNoteListQuerySpec(companyId = DEFAULT_COMPANY_ID) {
   const cid = companyOf(companyId);
-  const rows = await all(
-    db,
-    `SELECT id,company_id,order_id,original_doc_type,original_number,doc_type,serie,correlativo,number_formatted,
+  return {
+    sql: `SELECT id,company_id,order_id,original_doc_type,original_number,doc_type,serie,correlativo,number_formatted,
             customer_doc_type,customer_doc_number,customer_name,reason_code,reason_text,refund_method,
             subtotal_cents,igv_cents,total_cents,restock_items_json,sunat_status,sunat_code,sunat_description,
             digest_value,created_at,sent_at,
@@ -846,13 +859,25 @@ export async function listCreditNotes(env, companyId = DEFAULT_COMPANY_ID) {
      WHERE company_id = ?
      ORDER BY created_at DESC
      LIMIT 200`,
-    cid,
-  ).catch(() => []);
-  return rows.map((r) => {
+    params: [cid],
+    optional: true,
+  };
+}
+
+export function formatCreditNotesRows(rows) {
+  return (rows || []).map((r) => {
     let items = [];
     try { items = JSON.parse(r.restock_items_json || "[]"); } catch {}
     return { ...r, items };
   });
+}
+
+export async function listCreditNotes(env, companyId = DEFAULT_COMPANY_ID) {
+  const db = env.XILIANA_DB;
+  await ensureRetailSchema(db);
+  const spec = creditNoteListQuerySpec(companyId);
+  const rows = await all(db, spec.sql, ...spec.params).catch(() => []);
+  return formatCreditNotesRows(rows);
 }
 
 export async function getCreditNoteXml(env, creditNoteId, kind = "xml", companyId = DEFAULT_COMPANY_ID) {
@@ -1172,6 +1197,18 @@ export async function createCreditNoteOrReturn(env, user, payload) {
 // ============================================================================
 // 4. Kárdex Valorizado SUNAT (Formato 13.1), Utilidad Bruta Real y Rotación
 // ============================================================================
+function parseKardexDateBound(raw, isEnd = false) {
+  if (raw === undefined || raw === null || raw === "") return 0;
+  const num = Number(raw);
+  if (Number.isFinite(num) && num > 0) return Math.floor(num);
+  const s = String(raw).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const ms = Date.parse(`${s}T${isEnd ? "23:59:59" : "00:00:00"}-05:00`);
+    return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0;
+  }
+  return 0;
+}
+
 export async function getKardexAndProfitReport(env, user, opts = {}) {
   const db = env.XILIANA_DB;
   await ensureRetailSchema(db);
@@ -1183,55 +1220,98 @@ export async function getKardexAndProfitReport(env, user, opts = {}) {
   const includeFinancials = ["owner", "support"].includes(user.role);
   const filterSku = cleanText(opts.sku, 80);
   const filterLoc = cleanText(opts.location_id, 80);
+  const daysNum = Number(opts.days || 0);
+  let fromTs = parseKardexDateBound(opts.from_ts ?? opts.from ?? opts.start_at, false);
+  const toTs = parseKardexDateBound(opts.to_ts ?? opts.to ?? opts.end_at, true);
+  if (!fromTs && Number.isFinite(daysNum) && daysNum > 0) {
+    fromTs = epoch() - Math.floor(daysNum * 86400);
+  }
+
+  const ledgerWhere = ["k.company_id = ?"];
+  const ledgerParams = [cid];
+  if (filterSku) {
+    ledgerWhere.push("k.sku = ?");
+    ledgerParams.push(filterSku);
+  }
+  if (filterLoc) {
+    ledgerWhere.push("k.location_id = ?");
+    ledgerParams.push(filterLoc);
+  }
+  if (fromTs > 0) {
+    ledgerWhere.push("k.created_at >= ?");
+    ledgerParams.push(fromTs);
+  }
+  if (toTs > 0) {
+    ledgerWhere.push("k.created_at <= ?");
+    ledgerParams.push(toTs);
+  }
+
+  const salesWhere = ["o.state = 'paid'"];
+  const salesParams = [];
+  if (mc) {
+    salesWhere.push("p.company_id = ?");
+    salesParams.push(cid);
+    salesWhere.push("COALESCE(m.company_id, 'company-xiliana') = ?");
+    salesParams.push(cid);
+  }
+  if (fromTs > 0) {
+    salesWhere.push("o.paid_at >= ?");
+    salesParams.push(fromTs);
+  }
+  if (toTs > 0) {
+    salesWhere.push("o.paid_at <= ?");
+    salesParams.push(toTs);
+  }
+
+  const companyWindowWhere = (col) => {
+    const parts = ["company_id = ?"];
+    const params = [cid];
+    if (fromTs > 0) {
+      parts.push(`${col} >= ?`);
+      params.push(fromTs);
+    }
+    if (toTs > 0) {
+      parts.push(`${col} <= ?`);
+      params.push(toTs);
+    }
+    return { sql: parts.join(" AND "), params };
+  };
+  const creditFilter = companyWindowWhere("created_at");
+  const adjFilter = companyWindowWhere("created_at");
+  const purchaseFilter = companyWindowWhere("created_at");
 
   const [ledgerRows, salesRows, creditRows, adjRows, purchaseSummary, productRows] = await Promise.all([
     all(
       db,
       `SELECT k.*, p.name AS product_name, p.category, COALESCE(l.display_name, l.name, 'Sede principal') AS location_name
        FROM kardex_ledger k
-       LEFT JOIN products p ON p.sku = k.sku
-       LEFT JOIN locations l ON l.id = k.location_id
-       WHERE k.company_id = ?
-         AND (? = '' OR k.sku = ?)
-         AND (? = '' OR k.location_id = ?)
+       LEFT JOIN products p ON p.sku = k.sku${mc ? " AND p.company_id = k.company_id" : ""}
+       LEFT JOIN locations l ON l.id = k.location_id${mc ? " AND l.company_id = k.company_id" : ""}
+       WHERE ${ledgerWhere.join(" AND ")}
        ORDER BY k.created_at DESC, k.rowid DESC
        LIMIT 400`,
-      cid,
-      filterSku,
-      filterSku,
-      filterLoc,
-      filterLoc,
+      ...ledgerParams,
     ).catch(() => []),
     includeFinancials
       ? all(
           db,
-          mc
-            ? `SELECT o.id, o.paid_at, o.total_cents, l.sku, l.quantity, l.unit_price_cents, p.name, p.category, COALESCE(p.cost_cents, 0) AS cost_cents,
-                      t.doc_type, t.serie, t.correlativo, m.location_id
-               FROM orders o
-               JOIN order_lines l ON l.order_id = o.id
-               JOIN products p ON p.sku = l.sku
-               LEFT JOIN sale_meta m ON m.order_id = o.id
-               LEFT JOIN tax_documents t ON t.order_id = o.id
-               WHERE o.state = 'paid' AND COALESCE(m.company_id, 'company-xiliana') = ?
-               ORDER BY o.paid_at DESC`
-            : `SELECT o.id, o.paid_at, o.total_cents, l.sku, l.quantity, l.unit_price_cents, p.name, p.category, COALESCE(p.cost_cents, 0) AS cost_cents,
-                      t.doc_type, t.serie, t.correlativo, m.location_id
-               FROM orders o
-               JOIN order_lines l ON l.order_id = o.id
-               JOIN products p ON p.sku = l.sku
-               LEFT JOIN sale_meta m ON m.order_id = o.id
-               LEFT JOIN tax_documents t ON t.order_id = o.id
-               WHERE o.state = 'paid'
-               ORDER BY o.paid_at DESC`,
-          ...(mc ? [cid] : []),
+          `SELECT o.id, o.paid_at, o.total_cents, l.sku, l.quantity, l.unit_price_cents, p.name, p.category, COALESCE(p.cost_cents, 0) AS cost_cents,
+                  t.doc_type, t.serie, t.correlativo, m.location_id
+           FROM orders o
+           JOIN order_lines l ON l.order_id = o.id
+           JOIN products p ON p.sku = l.sku
+           LEFT JOIN sale_meta m ON m.order_id = o.id
+           LEFT JOIN tax_documents t ON t.order_id = o.id
+           WHERE ${salesWhere.join(" AND ")}
+           ORDER BY o.paid_at DESC`,
+          ...salesParams,
         ).catch(() => [])
       : Promise.resolve([]),
     includeFinancials
-      ? all(db, "SELECT total_cents, restock_items_json, created_at FROM credit_notes WHERE company_id=?", cid).catch(() => [])
+      ? all(db, `SELECT total_cents, restock_items_json, created_at FROM credit_notes WHERE ${creditFilter.sql}`, ...creditFilter.params).catch(() => [])
       : Promise.resolve([]),
     includeFinancials
-      ? all(db, "SELECT quantity, unit_cost_cents, created_at FROM inventory_adjustments WHERE company_id=?", cid).catch(() => [])
+      ? all(db, `SELECT quantity, unit_cost_cents, created_at FROM inventory_adjustments WHERE ${adjFilter.sql}`, ...adjFilter.params).catch(() => [])
       : Promise.resolve([]),
     includeFinancials
       ? first(
@@ -1240,8 +1320,8 @@ export async function getKardexAndProfitReport(env, user, opts = {}) {
                   COALESCE(SUM(total_cents), 0) AS total_purchased_cents,
                   COALESCE(SUM(total_cents - paid_cents), 0) AS payable_cents
            FROM supplier_purchases
-           WHERE company_id = ?`,
-          cid,
+           WHERE ${purchaseFilter.sql}`,
+          ...purchaseFilter.params,
         ).catch(() => ({ count: 0, total_purchased_cents: 0, payable_cents: 0 }))
       : Promise.resolve({ count: 0, total_purchased_cents: 0, payable_cents: 0 }),
     all(
@@ -1466,11 +1546,8 @@ function todayLimaIsoDate() {
   return new Date((epoch() - 18000) * 1000).toISOString().slice(0, 10);
 }
 
-export async function listLayaways(env, companyId = DEFAULT_COMPANY_ID, opts = {}) {
-  const db = env.XILIANA_DB;
-  await ensureRetailSchema(db);
+export function layawayListQuerySpec(companyId = DEFAULT_COMPANY_ID, mc = true, opts = {}) {
   const cid = companyOf(companyId);
-  const mc = await hasMultiCompany(db);
   const statusFilter = opts.status && ["active", "completed", "cancelled"].includes(opts.status) ? opts.status : "";
   const locationFilter = opts.locationId ? cleanText(opts.locationId, 80) : "";
 
@@ -1484,9 +1561,8 @@ export async function listLayaways(env, companyId = DEFAULT_COMPANY_ID, opts = {
     whereParts.push("a.location_id = ?");
     params.push(locationFilter);
   }
-  const rows = (await all(
-    db,
-    `SELECT a.*, ${mc ? "COALESCE(l.display_name, l.name)" : "l.name"} AS location_name,
+  return {
+    sql: `SELECT a.*, ${mc ? "COALESCE(l.display_name, l.name)" : "l.name"} AS location_name,
             o.paid_at AS sale_paid_at, o.total_cents AS sale_total_cents, td.number_formatted AS sale_number_formatted
      FROM layaway_accounts a
      LEFT JOIN locations l ON l.id = a.location_id
@@ -1495,10 +1571,31 @@ export async function listLayaways(env, companyId = DEFAULT_COMPANY_ID, opts = {
      WHERE ${whereParts.join(" AND ")}
      ORDER BY CASE WHEN a.status = 'active' THEN 0 ELSE 1 END, a.created_at DESC
      LIMIT 250`,
-    ...params,
-  )) || [];
+    params,
+    optional: true,
+  };
+}
 
-  if (!rows.length) {
+export function layawayDetailQuerySpecs(rows) {
+  if (!rows || !rows.length) return null;
+  const ids = rows.map((r) => r.id);
+  const ph = ids.map(() => "?").join(",");
+  return {
+    lines: {
+      sql: `SELECT * FROM layaway_lines WHERE layaway_id IN (${ph}) ORDER BY id ASC`,
+      params: ids,
+      optional: true,
+    },
+    payments: {
+      sql: `SELECT * FROM layaway_payments WHERE layaway_id IN (${ph}) ORDER BY created_at ASC`,
+      params: ids,
+      optional: true,
+    },
+  };
+}
+
+export async function formatLayawaysData(env, rows, lineRows, payRows) {
+  if (!rows || !rows.length) {
     return {
       accounts: [],
       summary: {
@@ -1510,13 +1607,6 @@ export async function listLayaways(env, companyId = DEFAULT_COMPANY_ID, opts = {
       },
     };
   }
-
-  const ids = rows.map((r) => r.id);
-  const ph = ids.map(() => "?").join(",");
-  const [lineRows, payRows] = await Promise.all([
-    all(db, `SELECT * FROM layaway_lines WHERE layaway_id IN (${ph}) ORDER BY id ASC`, ...ids),
-    all(db, `SELECT * FROM layaway_payments WHERE layaway_id IN (${ph}) ORDER BY created_at ASC`, ...ids),
-  ]);
   const linesByAcct = new Map();
   for (const ln of lineRows || []) {
     if (!linesByAcct.has(ln.layaway_id)) linesByAcct.set(ln.layaway_id, []);
@@ -1574,6 +1664,21 @@ export async function listLayaways(env, companyId = DEFAULT_COMPANY_ID, opts = {
       reserved_units: reservedUnits,
     },
   };
+}
+
+export async function listLayaways(env, companyId = DEFAULT_COMPANY_ID, opts = {}) {
+  const db = env.XILIANA_DB;
+  await ensureRetailSchema(db);
+  const mc = await hasMultiCompany(db);
+  const spec = layawayListQuerySpec(companyId, mc, opts);
+  const rows = (await all(db, spec.sql, ...spec.params)) || [];
+  const detailSpecs = layawayDetailQuerySpecs(rows);
+  if (!detailSpecs) return formatLayawaysData(env, [], [], []);
+  const [lineRows, payRows] = await Promise.all([
+    all(db, detailSpecs.lines.sql, ...detailSpecs.lines.params),
+    all(db, detailSpecs.payments.sql, ...detailSpecs.payments.params),
+  ]);
+  return formatLayawaysData(env, rows, lineRows, payRows);
 }
 
 async function getLayawayById(env, companyId, layawayId) {

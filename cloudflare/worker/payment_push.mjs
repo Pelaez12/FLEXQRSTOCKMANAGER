@@ -189,6 +189,14 @@ export function parseBankPushNotification({ package_name = "", app_id = "", titl
   ) {
     return { ok: false, reason: "outgoing_or_non_income" };
   }
+  const hasPromoKeyword =
+    /\b(bono|sorteo|ganaste|promoci[oó]n|cup[oó]n|cashback|descuento|participa|premio)\b/i.test(combined);
+  const hasExplicitMonetaryConfirmation =
+    /(?:\bte\s+(?:envi[oó]|yape[oó]|pline[oó]|transfiri[oó]|yapearon|plinearon)\b|\brecibiste\s+(?:un\s+pago|una\s+transferencia|un\s+yapeo?|un\s+plin|S\/))/i.test(combined) &&
+    /(?:S\/\.?\s*[\d,]+(?:\.\d{1,2})?|[\d,]+(?:\.\d{1,2})?\s*soles\b)/i.test(combined);
+  if (hasPromoKeyword && !hasExplicitMonetaryConfirmation) {
+    return { ok: false, reason: "promo_or_marketing" };
+  }
 
   // Extract amount in Soles (S/ 180.00, S/120, S/. 45.50, S/ 1,250.50, or "120.00 soles")
   const amtMatch =
@@ -482,13 +490,18 @@ export async function ingestPaymentPushWebhook(env, request, body = {}) {
   const locMatch = await resolveLocationByGps(db, cfg.company_id, devLat, devLng, cleanStr(body.location_id, 80) || cfg.default_location_id);
 
   const id = crypto.randomUUID();
-  await db
+  const insertRes = await db
     .prepare(
       `INSERT INTO verified_push_payments(
         id, company_id, location_id, location_name, app_id, app_label, package_name,
         amount_cents, sender_name, security_code, raw_title, raw_message, dedup_key,
         device_lat, device_lng, gps_distance_m, is_test, status, received_at
-      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,'unclaimed',?)`,
+      )
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,'unclaimed',?
+      WHERE NOT EXISTS (
+        SELECT 1 FROM verified_push_payments
+        WHERE company_id=? AND dedup_key=? AND received_at>=?
+      )`,
     )
     .bind(
       id,
@@ -508,8 +521,22 @@ export async function ingestPaymentPushWebhook(env, request, body = {}) {
       Number.isFinite(devLng) ? devLng : null,
       locMatch.distance,
       nowTs,
+      cfg.company_id,
+      dedupKey,
+      nowTs - 90,
     )
     .run();
+
+  if (!insertRes?.meta?.changes) {
+    const dupRow = await first(
+      db,
+      "SELECT id FROM verified_push_payments WHERE company_id=? AND dedup_key=? AND received_at>=? ORDER BY received_at DESC LIMIT 1",
+      cfg.company_id,
+      dedupKey,
+      nowTs - 90,
+    );
+    return { ok: true, accepted: true, duplicate: true, id: dupRow?.id || null };
+  }
 
   await logPushEvent(db, cfg.company_id, parsed.app_id, true, "accepted", `${parsed.sender_name} · S/ ${(parsed.amount_cents / 100).toFixed(2)}`, nowTs);
 

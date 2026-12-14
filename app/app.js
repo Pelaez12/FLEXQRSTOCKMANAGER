@@ -2028,6 +2028,22 @@ function routeAllowed(route) {
     ? allowedRoutes[state.user.role]?.includes(route)
     : !["users", "audit", "companies", "onboarding", "appointments"].includes(route);
 }
+function resolveInitialShortcutRoute() {
+  try {
+    const candidates = [];
+    if (typeof location !== "undefined") {
+      const rawHash = String(location.hash || "").replace(/^#\/?/, "").split("?")[0].trim().toLowerCase();
+      if (rawHash) candidates.push(rawHash);
+      const qp = new URLSearchParams(location.search || "");
+      const qView = String(qp.get("view") || qp.get("route") || "").trim().toLowerCase();
+      if (qView) candidates.push(qView);
+    }
+    for (const cand of candidates) {
+      if (routes[cand] && routeAllowed(cand)) return cand;
+    }
+  } catch {}
+  return null;
+}
 function hasPlanFeature(key) {
   if (!state.remote || !state.subscription?.features) return true;
   return Boolean(state.subscription.features[key]);
@@ -2718,11 +2734,27 @@ function renderContent(skipPill = false) {
     appointments: appointmentsView,
     whatsapp_ai: whatsappAiView,
   };
+  const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+  const keepSearchFocus = Boolean(activeEl && activeEl.id === "list-search");
+  const searchSelStart = keepSearchFocus ? activeEl.selectionStart : null;
+  const searchSelEnd = keepSearchFocus ? activeEl.selectionEnd : null;
+  const searchSelDir = keepSearchFocus ? activeEl.selectionDirection || "none" : "none";
   const viewFn = views[state.route] || dashboardView;
   $("#content").innerHTML =
     notice() +
     viewFn() +
     `<footer class="footer"><span>FLEXQR Stock Manager <span class="subtle">· ${esc(state.company?.name || "Tu negocio")}, en orden.</span></span><div class="footer-social-bar"><span class="footer-social-label">Sígueme en mis redes sociales para saber más novedades:</span><a class="footer-social-link" href="${SOCIAL_LINKS.tiktok}" target="_blank" rel="noopener noreferrer"><img src="/icons/tiktok-official.png" alt="TikTok oficial" width="15" height="15"><span>TikTok</span></a><a class="footer-social-link" href="${SOCIAL_LINKS.linkedin}" target="_blank" rel="noopener noreferrer"><img src="/icons/linkedin-official.png" alt="LinkedIn oficial" width="15" height="15"><span>LinkedIn</span></a><button type="button" class="footer-bug-btn" data-action="report-bug">${icon("bug", 13)}<span>¿Encontraste un error o bug? Repórtalo</span></button></div><span>${state.mode === "demo" ? "Datos de demostración" : state.remote ? "Base compartida D1 · Multi-Empresas" : "Datos locales"} · Lima, Perú</span></footer>`;
+  if (keepSearchFocus) {
+    const nextSearch = $("#list-search");
+    if (nextSearch) {
+      nextSearch.focus({ preventScroll: true });
+      if (typeof searchSelStart === "number" && typeof searchSelEnd === "number") {
+        try {
+          nextSearch.setSelectionRange(searchSelStart, searchSelEnd, searchSelDir);
+        } catch {}
+      }
+    }
+  }
   if (state.route === "onboarding") {
     bindOnboardingViewEvents();
   }
@@ -3739,7 +3771,7 @@ function layawayPayModal(layawayId) {
   const half = Math.max(100, Math.round(bal / 2));
 
   modal(
-    `Registrar Abono · ${esc(acct.code)}`,
+    `Registrar Abono · ${acct.code}`,
     `<div class="layaway-pay-box">
       <div><strong>${esc(acct.customer_name)}</strong><small>${acct.kind === "credit" ? "Venta al Crédito" : "Separado con Reserva"}</small></div>
       <div class="layaway-pay-due"><span>Saldo actual:</span><strong>${cash(bal)}</strong></div>
@@ -3838,7 +3870,7 @@ function layawayDetailModal(accountOrId) {
   const provLabels = { cash: "Efectivo", yape: "Yape", plin: "Plin", transfer: "Transferencia", card: "Tarjeta" };
 
   modal(
-    `${acct.kind === "credit" ? "Venta al Crédito" : "Separado"} · ${esc(acct.code)}`,
+    `${acct.kind === "credit" ? "Venta al Crédito" : "Separado"} · ${acct.code}`,
     `<div class="layaway-detail-wrap">
       <div class="layaway-detail-top">
         <div>
@@ -3889,7 +3921,7 @@ function layawayCancelModal(layawayId) {
   const acct = (state.layaways || []).find((a) => a.id === layawayId);
   if (!acct) return;
   modal(
-    `Anular ${esc(acct.code)}`,
+    `Anular ${acct.code}`,
     `<p>¿Confirmas que deseas anular el ${acct.kind === "credit" ? "crédito" : "separado"} de <strong>${esc(acct.customer_name)}</strong>?</p>
     ${acct.kind === "layaway" ? `<p class="subtle">Las prendas reservadas volverán a quedar disponibles para venta inmediata y catálogo web.</p>` : ""}
     <div class="form-grid">
@@ -4079,7 +4111,27 @@ async function notifyVerifiedPayment(p) {
   } catch {}
 }
 
+let _vpLastRenderSig = "";
+let _vpVisibilityBound = false;
+
+function computePaymentAlertsSignature(list, res) {
+  const alertsSig = (list || [])
+    .map((p) => `${p.id}:${p.status}:${p.amount_cents}:${p.updated_at ?? p.received_at ?? ""}`)
+    .join(",");
+  return [
+    state.activeLocationId || "",
+    state.paymentAlertsEnabled ? 1 : 0,
+    state.detectedGpsLocId || "",
+    res?.enabled ? 1 : 0,
+    res?.paused ? 1 : 0,
+    res?.is_within_work_hours ? 1 : 0,
+    res?.last_heartbeat_at || 0,
+    alertsSig,
+  ].join("|");
+}
+
 async function pollPaymentAlerts(announceNew = true) {
+  if (typeof document !== "undefined" && document.hidden) return;
   if (!state.remote || !["owner", "support", "cashier"].includes(state.user?.role)) return;
   try {
     const res = await api(`payment-alerts?location_id=${encodeURIComponent(state.activeLocationId || "")}`);
@@ -4098,13 +4150,18 @@ async function pollPaymentAlerts(announceNew = true) {
     }
     const maxTs = list.reduce((m, x) => Math.max(m, Number(x.received_at || 0)), _vpLastSeenAt);
     _vpLastSeenAt = maxTs || Number(res?.server_time || Math.floor(Date.now() / 1000));
-    if (state.route === "pos") {
-      const bar = $("#vp-live-bar");
-      if (bar) bar.outerHTML = paymentAlertsLiveBarHtml();
+
+    const nextSig = computePaymentAlertsSignature(list, res);
+    if (nextSig !== _vpLastRenderSig) {
+      _vpLastRenderSig = nextSig;
+      if (state.route === "pos") {
+        const bar = $("#vp-live-bar");
+        if (bar) bar.outerHTML = paymentAlertsLiveBarHtml();
+      }
+      updateBellBadge();
+      const notifMount = $("#vp-notif-list");
+      if (notifMount) notifMount.innerHTML = renderInternalNotifPaymentsHtml();
     }
-    updateBellBadge();
-    const notifMount = $("#vp-notif-list");
-    if (notifMount) notifMount.innerHTML = renderInternalNotifPaymentsHtml();
   } catch {}
 }
 
@@ -4132,9 +4189,20 @@ function startPaymentAlertsPolling() {
   stopPaymentAlertsPolling();
   if (!state.remote || !["owner", "support", "cashier"].includes(state.user?.role)) return;
   if (!hasPlanFeature("yape_detector")) return;
+  if (typeof document !== "undefined" && !_vpVisibilityBound) {
+    _vpVisibilityBound = true;
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden || document.visibilityState !== "visible") return;
+      if (!state.remote || !["owner", "support", "cashier"].includes(state.user?.role)) return;
+      if (!hasPlanFeature("yape_detector")) return;
+      if (state.route === "pos" || $("#vp-notif-list") || state.paymentAlertsEnabled) {
+        pollPaymentAlerts(Boolean(state.paymentAlertsEnabled));
+      }
+    });
+  }
   pollPaymentAlerts(false);
   _vpPollTimer = setInterval(() => {
-    if (document.visibilityState === "visible" && state.paymentAlertsEnabled && hasPlanFeature("yape_detector")) {
+    if (!document.hidden && document.visibilityState === "visible" && state.paymentAlertsEnabled && hasPlanFeature("yape_detector")) {
       pollPaymentAlerts(true);
     }
   }, 5000);
@@ -6283,7 +6351,7 @@ function companyModal(companyId = null) {
     ? (state.companies || []).find((c) => c.id === companyId) || (state.company?.id === companyId ? state.company : null)
     : null;
   modal(
-    existing ? `Editar empresa · ${esc(existing.name)}` : "Registrar nueva empresa",
+    existing ? `Editar empresa · ${existing.name}` : "Registrar nueva empresa",
     `<div class="form-grid">
       ${field("Nombre comercial del negocio *", "name", "text", existing?.name || "", 'required maxlength="120" placeholder="Ej. Clínica Dental Sonrisa"')}
       <label class="field">
@@ -8003,9 +8071,16 @@ function modal(title, body, submit = "Guardar", handler = null) {
   focusBefore = document.activeElement;
   const d = $("#dialog"),
     m = $("#modal");
+  $("#btn-burst-cam", m)?._burstState?.stop?.();
+  const submitLabel =
+    typeof submit === "string"
+      ? submit
+      : submit && typeof submit === "object" && submit.label
+        ? String(submit.label)
+        : "Guardar";
   document.body.classList.add("has-open-dialog");
   m.classList.remove("is-open", "is-closing");
-  m.innerHTML = `<div class="sheet-grabber"></div><form id="modal-form"><div class="modal-head"><h2 id="dialog-title">${title}</h2><button type="button" class="icon-button" data-action="close" aria-label="Cerrar">${icon("close")}</button></div><div class="modal-body">${body}<p class="form-error" id="form-error" role="alert"></p></div><div class="modal-actions"><button type="button" class="button" data-action="close">${handler ? "Cancelar" : "Cerrar"}</button>${handler ? `<button class="button primary" type="submit">${submit}</button>` : ""}</div></form>`;
+  m.innerHTML = `<div class="sheet-grabber"></div><form id="modal-form"><div class="modal-head"><h2 id="dialog-title">${esc(title)}</h2><button type="button" class="icon-button" data-action="close" aria-label="Cerrar">${icon("close")}</button></div><div class="modal-body">${body}<p class="form-error" id="form-error" role="alert"></p></div><div class="modal-actions"><button type="button" class="button" data-action="close">${handler ? "Cancelar" : "Cerrar"}</button>${handler ? `<button class="button primary" type="submit">${esc(submitLabel)}</button>` : ""}</div></form>`;
   d.setAttribute("aria-labelledby", "dialog-title");
   if (!d.open) d.showModal();
   const liveToast = $("#yape-live-toast");
@@ -9232,7 +9307,7 @@ async function unifiedProductModal(productOrSku = null, draft = null) {
 
   // 8. Build Modal Form HTML
   const modalTitle = isEdit 
-    ? `Editar producto · ${esc(p.name)}` 
+    ? `Editar producto · ${p.name}` 
     : isDraft 
       ? "Completar datos pendientes" 
       : "Nuevo producto";
@@ -12792,7 +12867,7 @@ async function cashZReportModal(sessionId) {
     const outMoves = Math.abs(report.movements.filter((m) => m.amount_cents < 0).reduce((acc, m) => acc + m.amount_cents, 0));
 
     modal(
-      `Arqueo Z · ${esc(s.location_name || "Sede principal")}`,
+      `Arqueo Z · ${s.location_name || "Sede principal"}`,
       `<div class="receipt-print-area">
         <div class="receipt-emisor">
           <strong>${esc(tc.business_name || state.company?.name || "Mi negocio")}</strong>
@@ -13246,7 +13321,7 @@ function receipt(s) {
   const publicVoucherHref = s.voucher_url || "";
 
   modal(
-    `${docTitle} · ${esc(numberLabel)}`,
+    `${docTitle} · ${numberLabel}`,
     `<div class="receipt-print-area official-voucher-card">
       <div class="voucher-flexqr-topbar">
         <img src="/icons/icon-192.png" alt="Logo oficial FLEXQR">
@@ -13648,7 +13723,7 @@ function purchasePayModal(purchaseId) {
   const pu = (state.purchases || []).find((x) => x.id === purchaseId);
   if (!pu) return;
   modal(
-    `Abonar a Proveedor · ${esc(pu.purchase_code)}`,
+    `Abonar a Proveedor · ${pu.purchase_code}`,
     `<p>Proveedor: <strong>${esc(pu.supplier_name)}</strong> · Saldo pendiente: <strong>${cash(pu.balance_due_cents)}</strong></p>
     <div class="form-grid">
       ${field("Monto a pagar ahora (S/)", "amount", "number", (pu.balance_due_cents / 100).toFixed(2), 'required min="0.10" step="0.01"')}
@@ -13705,8 +13780,6 @@ function adjustmentModal(presetSku = "") {
 
 function burstCountModal() {
   const scanned = new Map();
-  let stream = null;
-  let rafId = 0;
 
   modal(
     "Auditoría en Modo Ráfaga · Cámara QR / Escáner",
@@ -13724,8 +13797,7 @@ function burstCountModal() {
     <div id="burst-list-box" class="table-wrap" style="margin-top:12px;max-height:240px;overflow-y:auto"></div>`,
     "Guardar conteo físico en sede",
     async () => {
-      if (stream) stream.getTracks().forEach((t) => t.stop());
-      cancelAnimationFrame(rafId);
+      $("#btn-burst-cam")?._burstState?.stop?.();
       if (!scanned.size) throw Error("Escanea al menos una prenda antes de guardar.");
       state.kardexReport = null;
       await saved("inventory/burst-count", {
@@ -13736,10 +13808,44 @@ function burstCountModal() {
     },
   );
 
+  const camBtn = $("#btn-burst-cam");
+  const camState = { stream: null, timerId: 0, rafId: 0, active: false, stop: null };
+  const stopBurstCamera = () => {
+    camState.active = false;
+    if (camState.timerId) {
+      clearTimeout(camState.timerId);
+      camState.timerId = 0;
+    }
+    if (camState.rafId) {
+      cancelAnimationFrame(camState.rafId);
+      camState.rafId = 0;
+    }
+    if (camState.stream) {
+      camState.stream.getTracks().forEach((t) => {
+        try { t.stop(); } catch {}
+      });
+      camState.stream = null;
+    }
+    const vid = $("#burst-video");
+    if (vid) {
+      try { vid.pause(); } catch {}
+      vid.srcObject = null;
+      vid.style.display = "none";
+    }
+    if (camBtn) {
+      camBtn.innerHTML = `${icon("camera", 14)} Usar cámara`;
+      camBtn.setAttribute("aria-pressed", "false");
+    }
+  };
+  camState.stop = stopBurstCamera;
+  if (camBtn) camBtn._burstState = camState;
+
+  const dialogEl = $("#dialog");
+  dialogEl?.addEventListener("close", stopBurstCamera, { once: true });
+
   const prevGuard = modalCloseGuard;
   modalCloseGuard = () => {
-    if (stream) stream.getTracks().forEach((t) => t.stop());
-    cancelAnimationFrame(rafId);
+    stopBurstCamera();
     return prevGuard ? prevGuard() : true;
   };
 
@@ -13796,21 +13902,44 @@ function burstCountModal() {
       renderScanned();
     }
   });
-  $("#btn-burst-cam")?.addEventListener("click", async () => {
+  camBtn?.addEventListener("click", async () => {
+    if (camState.active) {
+      stopBurstCamera();
+      return;
+    }
     if (!("BarcodeDetector" in window)) {
       return toast("Tu navegador no incluye lector directo de cámara; usa el campo con pistola o teclado.");
     }
     try {
       const vid = $("#burst-video");
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-      vid.srcObject = stream;
+      const mediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      if (!camBtn.isConnected || !vid?.isConnected) {
+        mediaStream.getTracks().forEach((t) => {
+          try { t.stop(); } catch {}
+        });
+        return;
+      }
+      camState.stream = mediaStream;
+      camState.active = true;
+      camBtn.innerHTML = `${icon("close", 14)} Detener cámara`;
+      camBtn.setAttribute("aria-pressed", "true");
+      vid.srcObject = mediaStream;
       vid.style.display = "block";
       await vid.play();
       const detector = new window.BarcodeDetector({ formats: ["qr_code", "code_128", "ean_13", "ean_8"] });
       let lastCode = "";
       let lastTime = 0;
+      const scheduleNext = () => {
+        if (!camState.active || !vid.isConnected || vid.style.display === "none") return;
+        camState.timerId = setTimeout(() => {
+          camState.timerId = 0;
+          if (!camState.active || !vid.isConnected || vid.style.display === "none") return;
+          camState.rafId = requestAnimationFrame(tick);
+        }, 150);
+      };
       const tick = async () => {
-        if (!vid.isConnected || vid.style.display === "none") return;
+        camState.rafId = 0;
+        if (!camState.active || !vid.isConnected || vid.style.display === "none") return;
         try {
           const barcodes = await detector.detect(vid);
           if (barcodes.length) {
@@ -13823,10 +13952,11 @@ function burstCountModal() {
             }
           }
         } catch {}
-        rafId = requestAnimationFrame(tick);
+        scheduleNext();
       };
       tick();
     } catch {
+      stopBurstCamera();
       toast("No se pudo acceder a la cámara del dispositivo.");
     }
   });
@@ -13930,7 +14060,7 @@ function creditNoteModal(orderId) {
   const seriePreview = s.doc_type === "01" ? "FC01" : s.doc_type === "03" ? "BC01" : "NC01";
 
   modal(
-    `Cambio / Nota de Crédito (${seriePreview}) · ${esc(s.number_formatted || s.id.slice(-8))}`,
+    `Cambio / Nota de Crédito (${seriePreview}) · ${s.number_formatted || s.id.slice(-8)}`,
     `<p>${isOfficial ? `Se emitirá y firmará una <strong>Nota de Crédito Electrónica UBL 2.1 (07 · Serie ${seriePreview}) directa a SUNAT</strong>` : "Se registrará una Nota de Devolución"} y las prendas devueltas reingresarán automáticamente a tu inventario.</p>
     <div class="form-grid">
       <label class="field">
@@ -14611,7 +14741,7 @@ document.addEventListener("click", async (e) => {
       const canRemove =
         state.remote && ["owner", "inventory", "support"].includes(state.user.role);
       modal(
-        esc(p.name),
+        p.name,
         state.galleryImages.length
           ? `<div class="product-gallery">${state.galleryImages.map((image, i) => `<figure class="gallery-photo"><img src="${esc(image.displayUrl)}" alt="${esc(p.name)} · Foto ${i + 1}"><figcaption><span>${i === 0 ? "Foto 1 (Portada)" : `Foto ${i + 1}`}</span>${canRemove && image.inDb !== false ? `<button class="button small danger-outline" data-photo-delete="${i}">Eliminar foto</button>` : ""}</figcaption></figure>`).join("")}</div>`
           : "<p>Este producto todavía no tiene fotografías.</p>",
@@ -14664,7 +14794,7 @@ document.addEventListener("click", async (e) => {
       const c = (state.customers || []).find((x) => x.id === el.dataset.custWaPrompt);
       if (c) {
         modal(
-          `Enviar WhatsApp a ${esc(c.name)}`,
+          `Enviar WhatsApp a ${c.name}`,
           `<p>Este cliente aún no tiene número guardado. Escribe su celular para abrir WhatsApp directamente:</p>
           <div class="form-grid">${field("Celular WhatsApp", "wa_num", "tel", "", 'required maxlength="20" placeholder="Ej. 999888777"')}</div>`,
           "Abrir WhatsApp",
@@ -16021,16 +16151,23 @@ document.addEventListener("input", (e) => {
   clearTimeout(searchDebounceTimer);
   searchDebounceTimer = setTimeout(() => {
     const current = $("#list-search");
-    const pos = current ? current.selectionStart : val.length;
+    const wasFocused = Boolean(current && document.activeElement === current);
+    const selStart = current ? current.selectionStart : val.length;
+    const selEnd = current ? current.selectionEnd : val.length;
+    const selDir = current?.selectionDirection || "none";
     state.search = val;
     state.page = 1;
     renderContent();
     const input = $("#list-search");
-    if (input) {
-      input.focus();
-      input.setSelectionRange(pos, pos);
+    if (input && wasFocused) {
+      input.focus({ preventScroll: true });
+      if (typeof selStart === "number" && typeof selEnd === "number") {
+        try {
+          input.setSelectionRange(selStart, selEnd, selDir);
+        } catch {}
+      }
     }
-  }, 180);
+  }, 120);
 });
 document.addEventListener("change", async (e) => {
   try {
@@ -16159,6 +16296,7 @@ $("#dialog").addEventListener("click", (e) => {
   if (e.target === $("#dialog")) closeModal();
 });
 $("#dialog").addEventListener("close", () => {
+  $("#btn-burst-cam")?._burstState?.stop?.();
   document.body.classList.remove("has-open-dialog");
 });
 document.addEventListener("dragover", (e) => {
@@ -16304,21 +16442,32 @@ try {
   }
   if (state.remote) {
     state.mode = "real";
+    const shortcutRoute = resolveInitialShortcutRoute();
     state.route =
-      state.user.role === "cashier"
+      shortcutRoute ||
+      (state.user.role === "cashier"
         ? "pos"
         : state.user.role === "inventory"
           ? "inventory"
-          : "dashboard";
+          : "dashboard");
   }
   await load();
   const urlQuery = new URLSearchParams(location.search);
+  const shortcutRoute = resolveInitialShortcutRoute();
   if (
     state.remote &&
     state.user?.role === "owner" &&
-    (urlQuery.get("bienvenida") === "1" || state.onboarding?.completed === false)
+    (urlQuery.get("bienvenida") === "1" || (!shortcutRoute && state.onboarding?.completed === false))
   ) {
     state.route = "onboarding";
+  } else if (shortcutRoute && !state.remote) {
+    state.route = shortcutRoute;
+  }
+  if (typeof window !== "undefined") {
+    window.addEventListener("hashchange", () => {
+      const next = String(location.hash || "").replace(/^#\/?/, "").split("?")[0].trim().toLowerCase();
+      if (next && routes[next] && routeAllowed(next) && state.route !== next) nav(next);
+    });
   }
   shell();
   startPaymentAlertsPolling();
@@ -16358,12 +16507,14 @@ try {
     if (cachedSnap.session?.company) state.company = cachedSnap.session.company;
     if (Array.isArray(cachedSnap.session?.companies)) state.companies = cachedSnap.session.companies;
     state.mode = state.remote ? "real" : state.mode;
+    const offlineShortcutRoute = resolveInitialShortcutRoute();
     state.route =
-      state.user?.role === "cashier"
+      offlineShortcutRoute ||
+      (state.user?.role === "cashier"
         ? "pos"
         : state.user?.role === "inventory"
           ? "inventory"
-          : "dashboard";
+          : "dashboard");
     applyBootstrapPayload(cachedSnap.boot);
     document.body.classList.add("is-offline");
     shell();

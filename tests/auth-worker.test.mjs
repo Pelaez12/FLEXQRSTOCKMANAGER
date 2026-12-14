@@ -2348,3 +2348,113 @@ test("Regresión D1 schema cache (_rawDb) y reducción de db_queries en /api/boo
     f.db.close();
   }
 });
+
+test("Regresión Wave 2 (a): audit_companies aísla auth.login y auth.logout de tenant secundario fuera de /api/audit de company-xiliana", async () => {
+  const f = fixture();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = googleFetch;
+  try {
+    const trialOwner = await onboardGoogleUser(f, "audit-iso@gmail.com", "google-audit-iso-sub", "Bodega Audit");
+    assert.notEqual(trialOwner.companyId, "company-xiliana");
+
+    const logoutRes = await call(f, "/auth/logout", trialOwner, {});
+    assert.equal(logoutRes.status, 200);
+
+    // Segundo login normal de tenant secundario para disparar auth.login
+    const cfg = await call(f, "/auth/config");
+    const d = await cfg.json();
+    const chCookie = cfg.headers.get("Set-Cookie").split(";")[0];
+    const token = await jwt(
+      claims(d.nonce, { sub: "google-audit-iso-sub", email: "audit-iso@gmail.com", name: "Bodega Audit" }),
+      keypair.privateKey,
+    );
+    const loginRes = await worker.fetch(
+      new Request(origin + "/auth/google/callback", {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          Cookie: chCookie,
+          "X-CSRF-Token": d.csrf,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ credential: token, onboarding: false }),
+      }),
+      f.env,
+      {},
+    );
+    assert.equal(loginRes.status, 200);
+
+    const xilianaOwner = await loginSession(f, "owner");
+    const auditRes = await call(f, "/api/audit", xilianaOwner);
+    assert.equal(auditRes.status, 200);
+    const auditRows = await auditRes.json();
+    assert.ok(Array.isArray(auditRows));
+    assert.equal(
+      auditRows.some(
+        (r) =>
+          r.actor_email === "audit-iso@gmail.com" ||
+          r.actor_id === trialOwner.id ||
+          r.target_id === trialOwner.id,
+      ),
+      false,
+      "Secondary tenant auth.login/auth.logout must not leak into company-xiliana /api/audit",
+    );
+
+    const tenantAudit = f.db.sqlite
+      .prepare(
+        "SELECT a.action, a.actor_email FROM audit_log a JOIN audit_companies ac ON ac.audit_id = a.id WHERE ac.company_id = ? ORDER BY a.rowid",
+      )
+      .all(trialOwner.companyId);
+    assert.ok(tenantAudit.some((r) => r.action === "auth.onboarding_signup" && r.actor_email === "audit-iso@gmail.com"));
+    assert.ok(tenantAudit.some((r) => r.action === "auth.logout" && r.actor_email === "audit-iso@gmail.com"));
+    assert.ok(tenantAudit.some((r) => r.action === "auth.login" && r.actor_email === "audit-iso@gmail.com"));
+  } finally {
+    globalThis.fetch = originalFetch;
+    f.db.close();
+  }
+});
+
+test("Regresión Wave 2 (d): /icons/icon-192.png devuelve ETag + 304 Not Modified y /uploads/<key> deniega acceso cross-tenant (404)", async () => {
+  const f = fixture();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = googleFetch;
+  try {
+    const iconRes = await call(f, "/icons/icon-192.png");
+    assert.equal(iconRes.status, 200);
+    const etag = iconRes.headers.get("ETag");
+    assert.ok(etag, "Expected ETag header on /icons/icon-192.png");
+
+    const icon304 = await call(f, "/icons/icon-192.png", null, undefined, { "If-None-Match": etag });
+    assert.equal(icon304.status, 304);
+
+    const tenantA = await onboardGoogleUser(f, "uploads-iso-a@gmail.com", "google-uploads-a-sub", "Tienda Uploads A");
+    const tenantB = await onboardGoogleUser(f, "uploads-iso-b@gmail.com", "google-uploads-b-sub", "Tienda Uploads B");
+    const xilianaInventory = await loginSession(f, "inventory");
+
+    const uploadKey = "a1b2c3d4-1111-2222-3333-444455556666.png";
+    f.files.set(uploadKey, {
+      body: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+      httpMetadata: { contentType: "image/png" },
+    });
+    f.db.sqlite.prepare("INSERT INTO items(sku, price_cents, on_hand) VALUES(?,?,?)").run("SKU-UPL-A", 5000, 3);
+    f.db.sqlite
+      .prepare("INSERT INTO products(sku, catalog_id, name, category, image, company_id, version) VALUES(?,?,?,?,?,?,1)")
+      .run("SKU-UPL-A", "CAT-UPL-A", "Foto Tenant A", "General", `/uploads/${uploadKey}`, tenantA.companyId);
+    f.db.sqlite
+      .prepare("INSERT INTO product_images(sku, position, source_path, url) VALUES(?, 0, ?, ?)")
+      .run("SKU-UPL-A", `uploads/${uploadKey}`, `/uploads/${uploadKey}`);
+
+    const ownRes = await call(f, `/uploads/${uploadKey}`, tenantA);
+    assert.equal(ownRes.status, 200);
+    assert.equal(ownRes.headers.get("Content-Type"), "image/png");
+
+    const crossTenantB = await call(f, `/uploads/${uploadKey}`, tenantB);
+    assert.equal(crossTenantB.status, 404);
+
+    const crossXilianaStaff = await call(f, `/uploads/${uploadKey}`, xilianaInventory);
+    assert.equal(crossXilianaStaff.status, 404);
+  } finally {
+    globalThis.fetch = originalFetch;
+    f.db.close();
+  }
+});

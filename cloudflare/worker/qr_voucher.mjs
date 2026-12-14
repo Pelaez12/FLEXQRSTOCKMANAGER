@@ -500,7 +500,7 @@ export async function renderPublicVoucherHtml(env, orderId, sig) {
         <img src="/icons/icon-192.png" alt="Logo oficial FLEXQR">
         <span>FLEXQR · Comprobante Oficial</span>
       </a>
-      <button class="print-btn" type="button" onclick="window.print()">Imprimir / Guardar PDF</button>
+      <button class="print-btn" type="button" data-action="print-voucher">Imprimir / Guardar PDF</button>
     </div>
 
     <main class="paper">
@@ -579,6 +579,7 @@ export async function renderPublicVoucherHtml(env, orderId, sig) {
       </footer>
     </main>
   </div>
+  <script src="/voucher-print.js" defer></script>
 </body>
 </html>`;
 }
@@ -708,7 +709,7 @@ export async function renderPublicLayawayHtml(env, layawayId, sig) {
         <img src="/icons/icon-192.png" alt="Logo oficial FLEXQR">
         <span>FLEXQR · ${isCredit ? "Crédito Verificable" : "Separado Verificable"}</span>
       </a>
-      <button class="print-btn" type="button" onclick="window.print()">Imprimir / Guardar PDF</button>
+      <button class="print-btn" type="button" data-action="print-voucher">Imprimir / Guardar PDF</button>
     </div>
 
     <main class="paper">
@@ -797,6 +798,7 @@ export async function renderPublicLayawayHtml(env, layawayId, sig) {
       </footer>
     </main>
   </div>
+  <script src="/voucher-print.js" defer></script>
 </body>
 </html>`;
 }

@@ -155,6 +155,23 @@ export function resolveSuperAdminCompanyRole(companyId, membership = null) {
   return "support";
 }
 
+const _auditCompaniesCache = new WeakMap();
+async function hasAuditCompaniesTable(db) {
+  if (!db || typeof db !== "object") return false;
+  const cacheKey = db._rawDb || db;
+  if (_auditCompaniesCache.has(cacheKey)) return _auditCompaniesCache.get(cacheKey);
+  try {
+    const row = await db
+      .prepare("SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name='audit_companies'")
+      .first();
+    const ok = Boolean(row?.ok);
+    _auditCompaniesCache.set(cacheKey, ok);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function session(request, env) {
   const token = cookie(request, SESSION_COOKIE);
   if (!/^[a-f0-9]{64}$/.test(token)) return null;
@@ -162,18 +179,30 @@ export async function session(request, env) {
   const now = epoch();
   try {
     const base = await env.XILIANA_DB.prepare(
-      "SELECT u.id,u.email,u.name,COALESCE(uro.role,u.role) AS base_role,u.default_company_id,u.version,s.csrf,s.id_hash,s.expires_at,sc.company_id AS session_company_id FROM auth_sessions s JOIN users u ON u.id=s.user_id LEFT JOIN user_role_overrides uro ON uro.user_id=u.id LEFT JOIN session_companies sc ON sc.session_id_hash=s.id_hash WHERE s.id_hash=? AND s.expires_at>? AND u.active=1",
+      "SELECT u.id,u.email,u.name,COALESCE(uro.role,u.role) AS base_role,u.default_company_id,u.version,s.csrf,s.id_hash,s.expires_at,sc.company_id AS session_company_id,c.id AS c_id,c.slug AS c_slug,c.name AS c_name,c.tagline AS c_tagline,c.industry AS c_industry,c.ruc AS c_ruc,c.address AS c_address,c.phone AS c_phone,c.contact_email AS c_contact_email,c.onboarding_completed AS c_onboarding_completed,cm.role AS cm_role,cm.active AS cm_active FROM auth_sessions s JOIN users u ON u.id=s.user_id LEFT JOIN user_role_overrides uro ON uro.user_id=u.id LEFT JOIN session_companies sc ON sc.session_id_hash=s.id_hash LEFT JOIN companies c ON c.id=COALESCE(NULLIF(sc.company_id,''),NULLIF(u.default_company_id,''),?) AND c.active=1 LEFT JOIN company_memberships cm ON cm.user_id=u.id AND cm.company_id=COALESCE(NULLIF(sc.company_id,''),NULLIF(u.default_company_id,''),?) WHERE s.id_hash=? AND s.expires_at>? AND u.active=1",
     )
-      .bind(idHash, now)
+      .bind(DEFAULT_COMPANY_ID, DEFAULT_COMPANY_ID, idHash, now)
       .first();
     if (!base) return null;
     const superAdmin = isSuperAdminUser(base);
     let targetCompanyId = base.session_company_id || base.default_company_id || DEFAULT_COMPANY_ID;
-    let company = await env.XILIANA_DB.prepare(
-      "SELECT id,slug,name,tagline,industry,ruc,address,phone,contact_email,onboarding_completed FROM companies WHERE id=? AND active=1",
-    )
-      .bind(targetCompanyId)
-      .first();
+    let company = base.c_id
+      ? {
+          id: base.c_id,
+          slug: base.c_slug,
+          name: base.c_name,
+          tagline: base.c_tagline,
+          industry: base.c_industry,
+          ruc: base.c_ruc,
+          address: base.c_address,
+          phone: base.c_phone,
+          contact_email: base.c_contact_email,
+          onboarding_completed: base.c_onboarding_completed,
+        }
+      : null;
+    let membership = base.cm_role
+      ? { role: base.cm_role, active: base.cm_active }
+      : null;
     if (!company) {
       company = await env.XILIANA_DB.prepare(
         "SELECT id,slug,name,tagline,industry,ruc,address,phone,contact_email,onboarding_completed FROM companies WHERE id=? AND active=1",
@@ -181,12 +210,12 @@ export async function session(request, env) {
         .bind(DEFAULT_COMPANY_ID)
         .first();
       targetCompanyId = company?.id || DEFAULT_COMPANY_ID;
+      membership = await env.XILIANA_DB.prepare(
+        "SELECT role,active FROM company_memberships WHERE user_id=? AND company_id=?",
+      )
+        .bind(base.id, targetCompanyId)
+        .first();
     }
-    const membership = await env.XILIANA_DB.prepare(
-      "SELECT role,active FROM company_memberships WHERE user_id=? AND company_id=?",
-    )
-      .bind(base.id, targetCompanyId)
-      .first();
     let effectiveRole = null;
     if (superAdmin) {
       effectiveRole = resolveSuperAdminCompanyRole(targetCompanyId, membership);
@@ -559,11 +588,14 @@ export async function googleLogin(request, env, body) {
     sessionHash = await hash(token),
     now = epoch(),
     guard = crypto.randomUUID();
-  const mcRow = await env.XILIANA_DB.prepare(
-    "SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name='session_companies'",
-  )
-    .first()
-    .catch(() => null);
+  const [mcRow, hasAuditCompanies] = await Promise.all([
+    env.XILIANA_DB.prepare(
+      "SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name='session_companies'",
+    )
+      .first()
+      .catch(() => null),
+    hasAuditCompaniesTable(env.XILIANA_DB),
+  ]);
   let resolvedCompanyId = user.default_company_id || DEFAULT_COMPANY_ID;
   if (mcRow?.ok && !isSuperAdminUser(user)) {
     const memCountRow = await env.XILIANA_DB.prepare(
@@ -610,11 +642,12 @@ export async function googleLogin(request, env, body) {
       ).bind(sessionHash, resolvedCompanyId, now),
     );
   }
+  const loginAuditId = crypto.randomUUID();
   loginBatch.push(
     env.XILIANA_DB.prepare(
       "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?,?)",
     ).bind(
-      crypto.randomUUID(),
+      loginAuditId,
       user.id,
       user.email,
       "auth.login",
@@ -624,6 +657,15 @@ export async function googleLogin(request, env, body) {
       null,
       now,
     ),
+  );
+  if (hasAuditCompanies) {
+    loginBatch.push(
+      env.XILIANA_DB.prepare(
+        "INSERT OR IGNORE INTO audit_companies(audit_id,company_id) VALUES(?,?)",
+      ).bind(loginAuditId, resolvedCompanyId),
+    );
+  }
+  loginBatch.push(
     env.XILIANA_DB.prepare("DELETE FROM mutation_guards WHERE id=?").bind(
       guard,
     ),
@@ -663,14 +705,16 @@ export async function logout(request, env, user) {
     !(await safeEqual(request.headers.get("X-CSRF-Token"), user.csrf))
   )
     fail(403, "Sesión inválida.");
-  await env.XILIANA_DB.batch([
+  const logoutAuditId = crypto.randomUUID();
+  const hasAuditCompanies = await hasAuditCompaniesTable(env.XILIANA_DB);
+  const logoutBatch = [
     env.XILIANA_DB.prepare("DELETE FROM auth_sessions WHERE id_hash=?").bind(
       user.id_hash,
     ),
     env.XILIANA_DB.prepare(
       "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?,?)",
     ).bind(
-      crypto.randomUUID(),
+      logoutAuditId,
       user.id,
       user.email,
       "auth.logout",
@@ -680,6 +724,14 @@ export async function logout(request, env, user) {
       null,
       epoch(),
     ),
-  ]);
+  ];
+  if (hasAuditCompanies) {
+    logoutBatch.push(
+      env.XILIANA_DB.prepare(
+        "INSERT OR IGNORE INTO audit_companies(audit_id,company_id) VALUES(?,?)",
+      ).bind(logoutAuditId, user.companyId || DEFAULT_COMPANY_ID),
+    );
+  }
+  await env.XILIANA_DB.batch(logoutBatch);
   return setCookie(SESSION_COOKIE, "", 0);
 }

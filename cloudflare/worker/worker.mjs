@@ -274,6 +274,37 @@ const computeEtag = (text) => {
 const assetEtags = new Map(
   Object.entries(assets).map(([k, v]) => [k, computeEtag(v?.body ?? v?.base64 ?? "")]),
 );
+const binaryAssetCache = new Map();
+function getBinaryAsset(assetKey) {
+  const cached = binaryAssetCache.get(assetKey);
+  if (cached) return cached;
+  const asset = assets[assetKey];
+  if (!asset || !asset.base64) return null;
+  const bytes = Uint8Array.from(atob(asset.base64), (c) => c.charCodeAt(0));
+  const entry = {
+    bytes,
+    type: asset.type || "application/octet-stream",
+    etag: assetEtags.get(assetKey) || computeEtag(asset.base64),
+  };
+  binaryAssetCache.set(assetKey, entry);
+  return entry;
+}
+const _productImagesTableCache = new WeakMap();
+async function hasProductImagesTable(db) {
+  if (!db || typeof db !== "object") return false;
+  const cacheKey = db._rawDb || db;
+  if (_productImagesTableCache.has(cacheKey)) return _productImagesTableCache.get(cacheKey);
+  try {
+    const row = await db
+      .prepare("SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name='product_images'")
+      .first();
+    const ok = Boolean(row?.ok);
+    _productImagesTableCache.set(cacheKey, ok);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 function instrumentDb(rawDb, trace) {
   if (!rawDb || typeof rawDb.prepare !== "function") return rawDb;
   const base = rawDb._rawDb || rawDb;
@@ -400,6 +431,15 @@ const CATALOG_MUTATION_PATHS = new Set([
 ]);
 const getEdgeCache = () =>
   typeof caches !== "undefined" && caches?.default ? caches.default : null;
+function putEdgeCache(cache, cacheKey, resp, ctx) {
+  if (!cache) return Promise.resolve();
+  const job = cache.put(cacheKey, resp.clone()).catch(() => {});
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(job);
+    return Promise.resolve();
+  }
+  return job;
+}
 function clientFeedResponse(src) {
   const headers = new Headers(src.headers);
   headers.set("Cache-Control", PUBLIC_FEED_CACHE_CONTROL);
@@ -599,14 +639,59 @@ export default {
         const mediaCacheKey = new Request(env.APP_ORIGIN + "/public/media/" + key, { method: "GET" });
         if (cache) {
           const cachedMedia = await cache.match(mediaCacheKey);
-          if (cachedMedia) return cachedMedia;
+          if (cachedMedia) {
+            const cachedEtag = cachedMedia.headers.get("ETag");
+            if (cachedMedia.status === 200 && cachedEtag && request.headers.get("If-None-Match") === cachedEtag) {
+              return new Response(null, {
+                status: 304,
+                headers: {
+                  ...security,
+                  ...PUBLIC_CORS,
+                  ETag: cachedEtag,
+                  "Cache-Control": PUBLIC_MEDIA_CACHE_CONTROL,
+                },
+              });
+            }
+            return cachedMedia;
+          }
         }
         if (!(await publicMediaAllowed(env, key))) {
-          return response({ error: "Imagen no disponible." }, 404, undefined, PUBLIC_CORS);
+          const notAllowedResp = response(
+            { error: "Imagen no disponible." },
+            404,
+            undefined,
+            {
+              ...PUBLIC_CORS,
+              "Cache-Control": "public, max-age=60",
+            },
+          );
+          await putEdgeCache(cache, mediaCacheKey, notAllowedResp, ctx);
+          return notAllowedResp;
         }
-        const file = await env.PRODUCT_MEDIA?.get(key);
+        const file = await env.PRODUCT_MEDIA?.get(key, { onlyIf: request.headers });
         if (!file) {
-          return response({ error: "Imagen no encontrada." }, 404, undefined, PUBLIC_CORS);
+          const notFoundResp = response(
+            { error: "Imagen no encontrada." },
+            404,
+            undefined,
+            {
+              ...PUBLIC_CORS,
+              "Cache-Control": "public, max-age=60",
+            },
+          );
+          await putEdgeCache(cache, mediaCacheKey, notFoundResp, ctx);
+          return notFoundResp;
+        }
+        if (!file.body && file.httpEtag) {
+          return new Response(null, {
+            status: 304,
+            headers: {
+              ...security,
+              ...PUBLIC_CORS,
+              ETag: file.httpEtag,
+              "Cache-Control": PUBLIC_MEDIA_CACHE_CONTROL,
+            },
+          });
         }
         const mediaResp = response(
           file.body,
@@ -615,13 +700,10 @@ export default {
           {
             ...PUBLIC_CORS,
             "Cache-Control": PUBLIC_MEDIA_CACHE_CONTROL,
+            ...(file.httpEtag ? { ETag: file.httpEtag } : {}),
           },
         );
-        if (cache && ctx && typeof ctx.waitUntil === "function") {
-          ctx.waitUntil(cache.put(mediaCacheKey, mediaResp.clone()));
-        } else if (cache) {
-          await cache.put(mediaCacheKey, mediaResp.clone());
-        }
+        await putEdgeCache(cache, mediaCacheKey, mediaResp, ctx);
         return mediaResp;
       }
       const seoPaths = SEO_LANDING_PAGES.map((p) => p.path);
@@ -829,14 +911,24 @@ export default {
         });
       }
       if (method === "GET" && path === "/favicon.ico") {
-        const fav = assets["/icons/favicon-32.png"];
-        if (fav && fav.base64) {
-          const bytes = Uint8Array.from(atob(fav.base64), (c) => c.charCodeAt(0));
-          return new Response(bytes, {
+        const fav = getBinaryAsset("/icons/favicon-32.png");
+        if (fav) {
+          if (fav.etag && request.headers.get("If-None-Match") === fav.etag) {
+            return new Response(null, {
+              status: 304,
+              headers: {
+                ...security,
+                ETag: fav.etag,
+                "Cache-Control": "public, max-age=86400, immutable",
+              },
+            });
+          }
+          return new Response(fav.bytes, {
             status: 200,
             headers: {
               ...security,
               "Content-Type": "image/png",
+              ETag: fav.etag,
               "Cache-Control": "public, max-age=86400, immutable",
             },
           });
@@ -853,6 +945,7 @@ export default {
         "/landing.js",
         "/citas.js",
         "/conectar-apk.js",
+        "/voucher-print.js",
       ].includes(path)
         ? assets[path]
         : null;
@@ -896,16 +989,24 @@ export default {
         });
       }
       if (method === "GET" && (path.startsWith("/icons/") || path.startsWith("/screenshots/"))) {
-        const binAsset = assets[path];
-        if (binAsset && binAsset.base64) {
-          const bytes = Uint8Array.from(atob(binAsset.base64), (c) =>
-            c.charCodeAt(0),
-          );
-          return new Response(bytes, {
+        const binAsset = getBinaryAsset(path);
+        if (binAsset) {
+          if (binAsset.etag && request.headers.get("If-None-Match") === binAsset.etag) {
+            return new Response(null, {
+              status: 304,
+              headers: {
+                ...security,
+                ETag: binAsset.etag,
+                "Cache-Control": "public, max-age=86400, immutable",
+              },
+            });
+          }
+          return new Response(binAsset.bytes, {
             status: 200,
             headers: {
               ...security,
               "Content-Type": binAsset.type,
+              ETag: binAsset.etag,
               "Cache-Control": "public, max-age=86400, immutable",
             },
           });
@@ -1070,9 +1171,43 @@ export default {
           if (!source.ok || !source.headers.get("Content-Type")?.startsWith("image/")) fail(502,"No se pudo cargar la fotografía original.");
           return response(source.body,200,source.headers.get("Content-Type"));
         }
-        if (!/^[a-f0-9-]+\.(png|jpg|webp)$/.test(path.slice(9)))
+        const uploadKey = path.slice(9);
+        if (!/^[a-f0-9-]+\.(png|jpg|webp)$/.test(uploadKey))
           fail(404, "Imagen no encontrada.");
-        const file = await env.PRODUCT_MEDIA?.get(path.slice(9));
+        if ((await hasMultiCompany(env.XILIANA_DB)) && !isSuperAdminUser(user)) {
+          const cid = companyOf(user);
+          const sourcePath = `uploads/${uploadKey}`;
+          const urlPath = `/uploads/${uploadKey}`;
+          const db = env.XILIANA_DB;
+          const hasPi = await hasProductImagesTable(db);
+          const ownership = hasPi
+            ? await first(
+                db,
+                "SELECT MAX(CASE WHEN COALESCE(t.company_id,?)=? THEN 1 ELSE 0 END) AS own_hit, MAX(CASE WHEN COALESCE(t.company_id,?)<>? THEN 1 ELSE 0 END) AS other_hit FROM (SELECT company_id FROM products WHERE image=? OR image=? UNION ALL SELECT p.company_id FROM product_images pi JOIN products p USING(sku) WHERE pi.source_path=? OR pi.url=?) t",
+                DEFAULT_COMPANY_ID,
+                cid,
+                DEFAULT_COMPANY_ID,
+                cid,
+                sourcePath,
+                urlPath,
+                sourcePath,
+                urlPath,
+              )
+            : await first(
+                db,
+                "SELECT MAX(CASE WHEN COALESCE(company_id,?)=? THEN 1 ELSE 0 END) AS own_hit, MAX(CASE WHEN COALESCE(company_id,?)<>? THEN 1 ELSE 0 END) AS other_hit FROM products WHERE image=? OR image=?",
+                DEFAULT_COMPANY_ID,
+                cid,
+                DEFAULT_COMPANY_ID,
+                cid,
+                sourcePath,
+                urlPath,
+              );
+          if (!ownership?.own_hit && ownership?.other_hit) {
+            fail(404, "Imagen no encontrada.");
+          }
+        }
+        const file = await env.PRODUCT_MEDIA?.get(uploadKey);
         if (!file) fail(404, "Imagen no encontrada.");
         return response(
           file.body,
@@ -1526,7 +1661,9 @@ export default {
           else if (path === "/api/products/barcodes/delete")
             result = await deleteProductBarcode(env, user, p?.id, p);
           if (result !== null) {
-            if (CATALOG_MUTATION_PATHS.has(path)) purgePublicCatalogCache(env, ctx);
+            if (CATALOG_MUTATION_PATHS.has(path) && companyOf(user) === DEFAULT_COMPANY_ID) {
+              purgePublicCatalogCache(env, ctx);
+            }
             return finalize(response(result));
           }
           if (path === "/api/customers") {
@@ -1623,7 +1760,7 @@ export default {
           if (path.startsWith("/api/products/barcodes/")) {
             const id = path.replace("/api/products/barcodes/", "");
             const deleted = await deleteProductBarcode(env, user, id, null);
-            purgePublicCatalogCache(env, ctx);
+            if (companyOf(user) === DEFAULT_COMPANY_ID) purgePublicCatalogCache(env, ctx);
             return response(deleted);
           }
         }

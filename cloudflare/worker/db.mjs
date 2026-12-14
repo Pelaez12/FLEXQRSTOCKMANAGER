@@ -1,7 +1,20 @@
 import { epoch, hash, fail, roleNames, DEFAULT_COMPANY_ID, isSuperAdminUser, PLATFORM_OWNER_EMAIL, resolveSuperAdminCompanyRole } from "./auth.mjs";
 import { validateRuc, validateDni, getTaxConfig, saveTaxConfig, transmitToSunat, buildSunatStatus } from "./sunat.mjs";
 import { computeVoucherSigHmac } from "./qr_voucher.mjs";
-import { ensureRetailSchema, listPurchases, listCreditNotes, listLayaways } from "./retail_ops.mjs";
+import {
+  ensureRetailSchema,
+  listPurchases,
+  listCreditNotes,
+  listLayaways,
+  purchaseListQuerySpec,
+  purchaseLinesQuerySpec,
+  formatPurchasesRows,
+  creditNoteListQuerySpec,
+  formatCreditNotesRows,
+  layawayListQuerySpec,
+  layawayDetailQuerySpecs,
+  formatLayawaysData,
+} from "./retail_ops.mjs";
 import { ensurePaymentPushSchema } from "./payment_push.mjs";
 import { getCompanySubscription, assertFeatureUnlocked, ensureSubscriptionSchema, PLAN_CATALOG, ADDON_CATALOG } from "./plans.mjs";
 
@@ -78,9 +91,12 @@ async function batchSelect(db, specs) {
     }
   }
   return Promise.all(
-    specs.map((sp) =>
-      sp.single ? first(db, sp.sql, ...(sp.params || [])) : all(db, sp.sql, ...(sp.params || [])),
-    ),
+    specs.map((sp) => {
+      const q = sp.single
+        ? first(db, sp.sql, ...(sp.params || []))
+        : all(db, sp.sql, ...(sp.params || []));
+      return sp.optional ? q.catch(() => (sp.single ? null : [])) : q;
+    }),
   );
 }
 const stmt = (db, sql, ...params) => db.prepare(sql).bind(...params);
@@ -659,41 +675,35 @@ export async function inventoryDuplicatesAudit(env, companyId = DEFAULT_COMPANY_
   };
 }
 
-export async function products(env, companyId = DEFAULT_COMPANY_ID) {
-  const db = env.XILIANA_DB;
-  await ensureRetailSchema(db);
-  const mc = await hasMultiCompany(db);
-  const cid = companyOf(companyId);
-  const [productList, allBarcodes, baseLockedRows, transferLockedRows] = await Promise.all([
-    mc
-      ? all(
-          db,
-          "SELECT p.sku,p.catalog_id,p.name,p.category,p.note,p.image,p.version,p.size,p.color,p.archived_at,p.web_published,p.web_risk_ack,p.cost_cents,p.original_price_cents,p.minimum_stock,p.supplier_id,COALESCE(s.display_name,s.name) supplier_name,i.price_cents,i.on_hand,i.reserved,CASE WHEN i.on_hand IS NULL THEN NULL ELSE i.on_hand-i.reserved END available FROM products p JOIN items i USING(sku) LEFT JOIN suppliers s ON s.id=p.supplier_id WHERE p.company_id=? ORDER BY p.catalog_id",
-          cid,
-        )
-      : all(
-          db,
-          "SELECT p.sku,p.catalog_id,p.name,p.category,p.note,p.image,p.version,p.size,p.color,p.archived_at,p.web_published,p.web_risk_ack,p.cost_cents,p.original_price_cents,p.minimum_stock,p.supplier_id,s.name supplier_name,i.price_cents,i.on_hand,i.reserved,CASE WHEN i.on_hand IS NULL THEN NULL ELSE i.on_hand-i.reserved END available FROM products p JOIN items i USING(sku) LEFT JOIN suppliers s ON s.id=p.supplier_id ORDER BY p.catalog_id",
-        ),
-    mc
-      ? all(
-          db,
-          "SELECT pb.id, pb.sku, pb.barcode, pb.location_id, pb.label, pb.created_at FROM product_barcodes pb JOIN products p ON p.sku=pb.sku WHERE p.company_id=? ORDER BY pb.created_at ASC",
-          cid,
-        ).catch(() => [])
-      : all(
-          db,
-          "SELECT id, sku, barcode, location_id, label, created_at FROM product_barcodes ORDER BY created_at ASC",
-        ).catch(() => []),
-    all(
-      db,
-      "SELECT DISTINCT sku FROM order_lines UNION SELECT DISTINCT sku FROM stock_movements",
-    ).catch(() => []),
-    all(
-      db,
-      "SELECT DISTINCT sku FROM stock_transfers",
-    ).catch(() => []),
-  ]);
+function productsQuerySpecs(cid, mc) {
+  return [
+    {
+      sql: mc
+        ? "SELECT p.sku,p.catalog_id,p.name,p.category,p.note,p.image,p.version,p.size,p.color,p.archived_at,p.web_published,p.web_risk_ack,p.cost_cents,p.original_price_cents,p.minimum_stock,p.supplier_id,COALESCE(s.display_name,s.name) supplier_name,i.price_cents,i.on_hand,i.reserved,CASE WHEN i.on_hand IS NULL THEN NULL ELSE i.on_hand-i.reserved END available FROM products p JOIN items i USING(sku) LEFT JOIN suppliers s ON s.id=p.supplier_id WHERE p.company_id=? ORDER BY p.catalog_id"
+        : "SELECT p.sku,p.catalog_id,p.name,p.category,p.note,p.image,p.version,p.size,p.color,p.archived_at,p.web_published,p.web_risk_ack,p.cost_cents,p.original_price_cents,p.minimum_stock,p.supplier_id,s.name supplier_name,i.price_cents,i.on_hand,i.reserved,CASE WHEN i.on_hand IS NULL THEN NULL ELSE i.on_hand-i.reserved END available FROM products p JOIN items i USING(sku) LEFT JOIN suppliers s ON s.id=p.supplier_id ORDER BY p.catalog_id",
+      params: mc ? [cid] : [],
+    },
+    {
+      sql: mc
+        ? "SELECT pb.id, pb.sku, pb.barcode, pb.location_id, pb.label, pb.created_at FROM product_barcodes pb JOIN products p ON p.sku=pb.sku WHERE p.company_id=? ORDER BY pb.created_at ASC"
+        : "SELECT id, sku, barcode, location_id, label, created_at FROM product_barcodes ORDER BY created_at ASC",
+      params: mc ? [cid] : [],
+      optional: true,
+    },
+    {
+      sql: "SELECT DISTINCT sku FROM order_lines UNION SELECT DISTINCT sku FROM stock_movements",
+      params: [],
+      optional: true,
+    },
+    {
+      sql: "SELECT DISTINCT sku FROM stock_transfers",
+      params: [],
+      optional: true,
+    },
+  ];
+}
+
+function formatProductsRows(productList, allBarcodes, baseLockedRows, transferLockedRows) {
   const lockedSkus = new Set([
     ...(baseLockedRows || []).map((r) => r.sku),
     ...(transferLockedRows || []).map((r) => r.sku),
@@ -721,19 +731,35 @@ export async function products(env, companyId = DEFAULT_COMPANY_ID) {
     barcodes: barcodesBySku.get(p.sku) || [],
   }));
 }
+
+export async function products(env, companyId = DEFAULT_COMPANY_ID) {
+  const db = env.XILIANA_DB;
+  await ensureRetailSchema(db);
+  const mc = await hasMultiCompany(db);
+  const cid = companyOf(companyId);
+  const specs = productsQuerySpecs(cid, mc);
+  const [productList, allBarcodes, baseLockedRows, transferLockedRows] = await batchSelect(db, specs);
+  return formatProductsRows(productList, allBarcodes, baseLockedRows, transferLockedRows);
+}
+
+function locationsQuerySpec(cid, mc) {
+  return mc
+    ? {
+        sql: "SELECT l.id,COALESCE(l.display_name,l.name) AS name,l.address,l.lat,l.lng,l.geofence_radius_m,l.active,l.is_default,(SELECT COUNT(*) FROM stock_levels s JOIN products p ON p.sku=s.sku WHERE s.location_id=l.id AND s.on_hand IS NOT NULL AND p.company_id=?) counted_products FROM locations l WHERE l.company_id=? ORDER BY l.is_default DESC,l.active DESC,COALESCE(l.display_name,l.name)",
+        params: [cid, cid],
+      }
+    : {
+        sql: "SELECT l.id,l.name,l.address,l.lat,l.lng,l.geofence_radius_m,l.active,l.is_default,(SELECT COUNT(*) FROM stock_levels s WHERE s.location_id=l.id AND s.on_hand IS NOT NULL) counted_products FROM locations l ORDER BY l.is_default DESC,l.active DESC,l.name",
+        params: [],
+      };
+}
+
 export async function locations(env, companyId = DEFAULT_COMPANY_ID) {
   const db = env.XILIANA_DB;
   await ensurePaymentPushSchema(db);
-  if (await hasMultiCompany(db)) {
-    const cid = companyOf(companyId);
-    return all(
-      db,
-      "SELECT l.id,COALESCE(l.display_name,l.name) AS name,l.address,l.lat,l.lng,l.geofence_radius_m,l.active,l.is_default,(SELECT COUNT(*) FROM stock_levels s JOIN products p ON p.sku=s.sku WHERE s.location_id=l.id AND s.on_hand IS NOT NULL AND p.company_id=?) counted_products FROM locations l WHERE l.company_id=? ORDER BY l.is_default DESC,l.active DESC,COALESCE(l.display_name,l.name)",
-      cid,
-      cid,
-    );
-  }
-  return all(db, "SELECT l.id,l.name,l.address,l.lat,l.lng,l.geofence_radius_m,l.active,l.is_default,(SELECT COUNT(*) FROM stock_levels s WHERE s.location_id=l.id AND s.on_hand IS NOT NULL) counted_products FROM locations l ORDER BY l.is_default DESC,l.active DESC,l.name");
+  const mc = await hasMultiCompany(db);
+  const spec = locationsQuerySpec(companyOf(companyId), mc);
+  return all(db, spec.sql, ...spec.params);
 }
 export function parseSupplierRating(raw) {
   if (raw === undefined || raw === null || raw === "") return null;
@@ -787,6 +813,21 @@ export async function resolveCompanyLocationId(db, companyId, requestedId) {
   );
   return def?.id || (cid === DEFAULT_COMPANY_ID ? "location-main" : clean || "location-main");
 }
+function inventoryLevelsQuerySpec(location, isDefault, cid, mc) {
+  const effResSql = `(COALESCE(l.reserved,0)+CASE WHEN ?=1 THEN MAX(0,i.reserved-COALESCE((SELECT SUM(s2.reserved) FROM stock_levels s2 WHERE s2.sku=l.sku),0)) ELSE 0 END)`;
+  return mc
+    ? {
+        sql: `SELECT l.sku,l.location_id,l.on_hand,${effResSql} AS reserved,CASE WHEN l.on_hand IS NULL THEN NULL ELSE MAX(0,l.on_hand-${effResSql}) END AS available,l.updated_at FROM stock_levels l JOIN items i USING(sku) JOIN products p USING(sku) WHERE l.location_id=? AND p.company_id=?`,
+        params: [isDefault, isDefault, location, cid],
+        optional: true,
+      }
+    : {
+        sql: `SELECT l.sku,l.location_id,l.on_hand,${effResSql} AS reserved,CASE WHEN l.on_hand IS NULL THEN NULL ELSE MAX(0,l.on_hand-${effResSql}) END AS available,l.updated_at FROM stock_levels l JOIN items i USING(sku) WHERE l.location_id=?`,
+        params: [isDefault, isDefault, location],
+        optional: true,
+      };
+}
+
 export async function inventoryLevels(env, locationId, companyId = DEFAULT_COMPANY_ID) {
   const db = env.XILIANA_DB;
   await ensureRetailSchema(db);
@@ -799,10 +840,8 @@ export async function inventoryLevels(env, locationId, companyId = DEFAULT_COMPA
     ? await first(db, "SELECT id,is_default FROM locations WHERE id=? AND active=1 AND company_id=?", location, cid)
     : await first(db, "SELECT id,is_default FROM locations WHERE id=? AND active=1", location);
   if (!exists) fail(404, "La sede seleccionada no está activa.");
-  const effResSql = `(COALESCE(l.reserved,0)+CASE WHEN ?=1 THEN MAX(0,i.reserved-COALESCE((SELECT SUM(s2.reserved) FROM stock_levels s2 WHERE s2.sku=l.sku),0)) ELSE 0 END)`;
-  return mc
-    ? all(db, `SELECT l.sku,l.location_id,l.on_hand,${effResSql} AS reserved,CASE WHEN l.on_hand IS NULL THEN NULL ELSE MAX(0,l.on_hand-${effResSql}) END AS available,l.updated_at FROM stock_levels l JOIN items i USING(sku) JOIN products p USING(sku) WHERE l.location_id=? AND p.company_id=?`, exists.is_default, exists.is_default, location, cid)
-    : all(db, `SELECT l.sku,l.location_id,l.on_hand,${effResSql} AS reserved,CASE WHEN l.on_hand IS NULL THEN NULL ELSE MAX(0,l.on_hand-${effResSql}) END AS available,l.updated_at FROM stock_levels l JOIN items i USING(sku) WHERE l.location_id=?`, exists.is_default, exists.is_default, location);
+  const spec = inventoryLevelsQuerySpec(location, exists.is_default, cid, mc);
+  return all(db, spec.sql, ...spec.params);
 }
 const formatCashSessionRow = (s) => {
   if (!s) return null;
@@ -951,12 +990,7 @@ export async function sales(env, after = 0, locationId = null, opts = {}) {
   ]);
   return await formatSalesRows(rows, lines, salt);
 }
-export async function dashboard(env, period = "month", locationId = "location-main", cache = null, companyId = DEFAULT_COMPANY_ID) {
-  const db = env.XILIANA_DB;
-  await ensureRetailSchema(db);
-  const mc = await hasMultiCompany(db);
-  const cid = companyOf(companyId);
-  const resolvedLoc = mc ? await resolveCompanyLocationId(db, cid, locationId) : locationId;
+function dashboardWindow(period = "month") {
   const day = Math.floor((epoch() - 18000) / 86400) * 86400 + 18000;
   const month = new Date((day - 18000) * 1000);
   month.setUTCDate(1);
@@ -968,8 +1002,19 @@ export async function dashboard(env, period = "month", locationId = "location-ma
         : period === "30days"
           ? day - 29 * 86400
           : Math.floor(month.getTime() / 1000) + 18000;
-  const end = day + 86400,
-    duration = end - start;
+  const end = day + 86400;
+  return { start, end, duration: end - start };
+}
+
+export async function dashboard(env, period = "month", locationId = "location-main", cache = null, companyId = DEFAULT_COMPANY_ID) {
+  const db = env.XILIANA_DB;
+  await ensureRetailSchema(db);
+  const mc = await hasMultiCompany(db);
+  const cid = companyOf(companyId);
+  const resolvedLoc = cache?.resolvedLocationId
+    ? cache.resolvedLocationId
+    : (mc ? await resolveCompanyLocationId(db, cid, locationId) : locationId);
+  const { start, end, duration } = dashboardWindow(period);
   const [salesSource, levels, rawProducts, receipts] = await Promise.all([
     Array.isArray(cache?.sales)
       ? Promise.resolve(
@@ -984,13 +1029,15 @@ export async function dashboard(env, period = "month", locationId = "location-ma
     Array.isArray(cache?.products)
       ? Promise.resolve(cache.products)
       : products(env, cid),
-    first(
-      env.XILIANA_DB,
-      "SELECT COALESCE(SUM(f.amount_cents),0) amount FROM financial_entries f JOIN payments py USING(payment_key) JOIN sale_meta m ON m.order_id=py.order_id WHERE f.created_at>=? AND f.created_at<? AND m.location_id=?",
-      start,
-      end,
-      resolvedLoc,
-    ),
+    cache?.receiptsAmount !== undefined
+      ? Promise.resolve({ amount: cache.receiptsAmount })
+      : first(
+          env.XILIANA_DB,
+          "SELECT COALESCE(SUM(f.amount_cents),0) amount FROM financial_entries f JOIN payments py USING(payment_key) JOIN sale_meta m ON m.order_id=py.order_id WHERE f.created_at>=? AND f.created_at<? AND m.location_id=?",
+          start,
+          end,
+          resolvedLoc,
+        ),
   ]);
   const allSales = salesSource.filter((s) => s.state === "paid"),
     selected = allSales.filter((s) => s.paid_at >= start && s.paid_at < end),
@@ -3026,7 +3073,7 @@ export async function sale(env, user, p, internalOpts = {}) {
     taxScoped
       ? stmt(
           db,
-          "INSERT INTO tax_series(company_id, serie, doc_type, current_number) VALUES(?,?,?,?) ON CONFLICT(company_id, serie) DO UPDATE SET current_number=excluded.current_number",
+          "INSERT INTO tax_series(company_id, serie, doc_type, current_number) VALUES(?,?,?,?) ON CONFLICT(company_id, serie) DO UPDATE SET current_number=MAX(tax_series.current_number, excluded.current_number)",
           cid,
           serie,
           docType,
@@ -3034,7 +3081,7 @@ export async function sale(env, user, p, internalOpts = {}) {
         )
       : stmt(
           db,
-          "INSERT INTO tax_series(serie, doc_type, current_number) VALUES(?,?,?) ON CONFLICT(serie) DO UPDATE SET current_number=excluded.current_number",
+          "INSERT INTO tax_series(serie, doc_type, current_number) VALUES(?,?,?) ON CONFLICT(serie) DO UPDATE SET current_number=MAX(tax_series.current_number, excluded.current_number)",
           serie,
           docType,
           correlativo,
@@ -3235,6 +3282,9 @@ export async function retryInvoice(env, user, p) {
   ]);
   if (!doc) fail(404, "No se encontró el comprobante asociado a esta venta.");
   if (doc.doc_type === "NV") fail(400, "Las notas de venta internas no se envían a SUNAT.");
+  if (doc.sunat_status === "accepted") {
+    fail(409, "Este comprobante ya fue aceptado por SUNAT y no puede reenviarse.");
+  }
   const res = await transmitToSunat(env, doc, lines, taxConfig);
   await mutate(
     env,
@@ -3258,6 +3308,8 @@ export async function retryInvoice(env, user, p) {
         orderId,
       ),
     ],
+    "EXISTS(SELECT 1 FROM tax_documents WHERE order_id=? AND sunat_status<>'accepted')",
+    [orderId],
   );
   const saleRow = await saleById(env, orderId);
   return {
@@ -4461,23 +4513,41 @@ function slugifyCompany(raw) {
   return base || "empresa";
 }
 
-export async function companyUsers(env, companyId = DEFAULT_COMPANY_ID) {
-  const db = env.XILIANA_DB;
-  if (!(await hasMultiCompany(db))) {
-    const rows = await all(
-      db,
-      "SELECT u.id,u.email,u.name,COALESCE(uro.role,u.role) role,u.active,u.version,u.created_at,u.updated_at FROM users u LEFT JOIN user_role_overrides uro ON uro.user_id=u.id ORDER BY u.active DESC,u.name",
-    );
+function companyUsersQuerySpecs(cid, mc) {
+  if (!mc) {
+    return [
+      {
+        sql: "SELECT u.id,u.email,u.name,COALESCE(uro.role,u.role) role,u.active,u.version,u.created_at,u.updated_at FROM users u LEFT JOIN user_role_overrides uro ON uro.user_id=u.id ORDER BY u.active DESC,u.name",
+        params: [],
+      },
+    ];
+  }
+  if (cid === DEFAULT_COMPANY_ID) {
+    return [
+      {
+        sql: "SELECT u.id,u.email,u.name,COALESCE(cm.role,uro.role,u.role) role,CASE WHEN u.active=1 AND COALESCE(cm.active,1)=1 THEN 1 ELSE 0 END active,u.version,u.created_at,u.updated_at FROM users u LEFT JOIN user_role_overrides uro ON uro.user_id=u.id LEFT JOIN company_memberships cm ON cm.user_id=u.id AND cm.company_id=? WHERE cm.user_id IS NOT NULL OR (NOT EXISTS (SELECT 1 FROM company_memberships cm2 WHERE cm2.user_id=u.id) AND (u.default_company_id IS NULL OR u.default_company_id=?)) ORDER BY active DESC,u.name",
+        params: [cid, cid],
+      },
+    ];
+  }
+  return [
+    {
+      sql: "SELECT u.id,u.email,u.name,cm.role AS role,cm.active AS cm_active,CASE WHEN u.active=1 AND cm.active=1 THEN 1 ELSE 0 END active,u.version,u.created_at,u.updated_at FROM company_memberships cm JOIN users u ON u.id=cm.user_id WHERE cm.company_id=? ORDER BY active DESC,u.name",
+      params: [cid],
+    },
+    {
+      sql: "SELECT u.id,u.email,u.name,u.active,u.version,u.created_at,u.updated_at FROM users u WHERE LOWER(u.email)=? LIMIT 1",
+      params: [PLATFORM_OWNER_EMAIL],
+      single: true,
+    },
+  ];
+}
+
+function formatCompanyUsersRows(rows, platformAdmin, mc, cid) {
+  if (!mc) {
     return (rows || []).map((r) => ({ ...r, irrevocable: isSuperAdminUser(r) }));
   }
-  const cid = companyOf(companyId);
   if (cid === DEFAULT_COMPANY_ID) {
-    const rows = await all(
-      db,
-      "SELECT u.id,u.email,u.name,COALESCE(cm.role,uro.role,u.role) role,CASE WHEN u.active=1 AND COALESCE(cm.active,1)=1 THEN 1 ELSE 0 END active,u.version,u.created_at,u.updated_at FROM users u LEFT JOIN user_role_overrides uro ON uro.user_id=u.id LEFT JOIN company_memberships cm ON cm.user_id=u.id AND cm.company_id=? WHERE cm.user_id IS NOT NULL OR (NOT EXISTS (SELECT 1 FROM company_memberships cm2 WHERE cm2.user_id=u.id) AND (u.default_company_id IS NULL OR u.default_company_id=?)) ORDER BY active DESC,u.name",
-      cid,
-      cid,
-    );
     return (rows || []).map((r) => ({
       ...r,
       role: isSuperAdminUser(r) ? resolveSuperAdminCompanyRole(cid, { role: r.role, active: r.active }) : r.role,
@@ -4485,18 +4555,6 @@ export async function companyUsers(env, companyId = DEFAULT_COMPANY_ID) {
       irrevocable: isSuperAdminUser(r),
     }));
   }
-  const [rows, platformAdmin] = await Promise.all([
-    all(
-      db,
-      "SELECT u.id,u.email,u.name,cm.role AS role,cm.active AS cm_active,CASE WHEN u.active=1 AND cm.active=1 THEN 1 ELSE 0 END active,u.version,u.created_at,u.updated_at FROM company_memberships cm JOIN users u ON u.id=cm.user_id WHERE cm.company_id=? ORDER BY active DESC,u.name",
-      cid,
-    ),
-    first(
-      db,
-      "SELECT u.id,u.email,u.name,u.active,u.version,u.created_at,u.updated_at FROM users u WHERE LOWER(u.email)=? LIMIT 1",
-      PLATFORM_OWNER_EMAIL,
-    ),
-  ]);
   const list = (rows || []).map((r) => {
     const sa = isSuperAdminUser(r);
     return {
@@ -4517,9 +4575,17 @@ export async function companyUsers(env, companyId = DEFAULT_COMPANY_ID) {
   return list;
 }
 
-export async function listUserCompanies(env, user) {
+export async function companyUsers(env, companyId = DEFAULT_COMPANY_ID) {
   const db = env.XILIANA_DB;
-  const fallback = [
+  const mc = await hasMultiCompany(db);
+  const cid = companyOf(companyId);
+  const specs = companyUsersQuerySpecs(cid, mc);
+  const results = await batchSelect(db, specs);
+  return formatCompanyUsersRows(results[0], results[1] || null, mc, cid);
+}
+
+function defaultUserCompaniesFallback(user) {
+  return [
     {
       id: DEFAULT_COMPANY_ID,
       slug: "xiliana-boutique",
@@ -4531,23 +4597,37 @@ export async function listUserCompanies(env, user) {
       location_count: 1,
     },
   ];
-  if (!(await hasMultiCompany(db))) return fallback;
-  const superAdmin = isSuperAdminUser(user);
-  const rows = superAdmin
-    ? (await all(
-        db,
-        "SELECT c.id,c.slug,c.name,c.tagline,c.industry,c.ruc,c.address,c.phone,c.contact_email,c.onboarding_completed,c.active,c.created_at,cm.role AS cm_role,cm.active AS cm_active,(SELECT COUNT(*) FROM products p WHERE p.company_id=c.id AND p.archived_at IS NULL) AS product_count,(SELECT COUNT(*) FROM locations l WHERE l.company_id=c.id AND l.active=1) AS location_count FROM companies c LEFT JOIN company_memberships cm ON cm.company_id=c.id AND cm.user_id=? WHERE c.active=1 ORDER BY CASE WHEN c.id='company-xiliana' THEN 0 ELSE 1 END, c.name ASC",
-        user.id,
-      )).map((r) => ({
+}
+
+function userCompaniesQuerySpec(user) {
+  if (isSuperAdminUser(user)) {
+    return {
+      sql: "SELECT c.id,c.slug,c.name,c.tagline,c.industry,c.ruc,c.address,c.phone,c.contact_email,c.onboarding_completed,c.active,c.created_at,cm.role AS cm_role,cm.active AS cm_active,(SELECT COUNT(*) FROM products p WHERE p.company_id=c.id AND p.archived_at IS NULL) AS product_count,(SELECT COUNT(*) FROM locations l WHERE l.company_id=c.id AND l.active=1) AS location_count FROM companies c LEFT JOIN company_memberships cm ON cm.company_id=c.id AND cm.user_id=? WHERE c.active=1 ORDER BY CASE WHEN c.id='company-xiliana' THEN 0 ELSE 1 END, c.name ASC",
+      params: [user.id],
+    };
+  }
+  return {
+    sql: "SELECT c.id,c.slug,c.name,c.tagline,c.industry,c.ruc,c.address,c.phone,c.contact_email,c.onboarding_completed,c.active,c.created_at,cm.role AS role,(SELECT COUNT(*) FROM products p WHERE p.company_id=c.id AND p.archived_at IS NULL) AS product_count,(SELECT COUNT(*) FROM locations l WHERE l.company_id=c.id AND l.active=1) AS location_count FROM company_memberships cm JOIN companies c ON c.id=cm.company_id WHERE cm.user_id=? AND cm.active=1 AND c.active=1 ORDER BY CASE WHEN c.id='company-xiliana' THEN 0 ELSE 1 END, c.name ASC",
+    params: [user.id],
+  };
+}
+
+function formatUserCompaniesRows(rows, user) {
+  const mapped = isSuperAdminUser(user)
+    ? (rows || []).map((r) => ({
         ...r,
         role: resolveSuperAdminCompanyRole(r.id, r.cm_role ? { role: r.cm_role, active: r.cm_active } : null),
       }))
-    : await all(
-        db,
-        "SELECT c.id,c.slug,c.name,c.tagline,c.industry,c.ruc,c.address,c.phone,c.contact_email,c.onboarding_completed,c.active,c.created_at,cm.role AS role,(SELECT COUNT(*) FROM products p WHERE p.company_id=c.id AND p.archived_at IS NULL) AS product_count,(SELECT COUNT(*) FROM locations l WHERE l.company_id=c.id AND l.active=1) AS location_count FROM company_memberships cm JOIN companies c ON c.id=cm.company_id WHERE cm.user_id=? AND cm.active=1 AND c.active=1 ORDER BY CASE WHEN c.id='company-xiliana' THEN 0 ELSE 1 END, c.name ASC",
-        user.id,
-      );
-  return rows.length ? rows : fallback;
+    : (rows || []);
+  return mapped.length ? mapped : defaultUserCompaniesFallback(user);
+}
+
+export async function listUserCompanies(env, user) {
+  const db = env.XILIANA_DB;
+  if (!(await hasMultiCompany(db))) return defaultUserCompaniesFallback(user);
+  const spec = userCompaniesQuerySpec(user);
+  const rows = await all(db, spec.sql, ...spec.params);
+  return formatUserCompaniesRows(rows, user);
 }
 
 export async function createCompany(env, user, p) {
@@ -4825,24 +4905,27 @@ export async function switchActiveCompany(env, user, p) {
   };
 }
 
-export async function getOnboardingState(env, user) {
-  const db = env.XILIANA_DB;
-  const cid = companyOf(user);
-  const mc = await hasMultiCompany(db);
-  let companyRow = null;
-  if (mc) {
-    companyRow = await first(
-      db,
-      "SELECT id,name,tagline,industry,ruc,address,phone,onboarding_completed FROM companies WHERE id=?",
-      cid,
-    ).catch(() => null);
-  }
+function onboardingQuerySpecs(cid, mc) {
   const settingsKey = `onboarding:${cid}`;
-  const settingsRow = await first(
-    db,
-    "SELECT value_json FROM business_settings WHERE key=?",
-    settingsKey,
-  ).catch(() => null);
+  return {
+    company: mc
+      ? {
+          sql: "SELECT id,name,tagline,industry,ruc,address,phone,onboarding_completed FROM companies WHERE id=?",
+          params: [cid],
+          single: true,
+          optional: true,
+        }
+      : null,
+    settings: {
+      sql: "SELECT value_json FROM business_settings WHERE key=?",
+      params: [settingsKey],
+      single: true,
+      optional: true,
+    },
+  };
+}
+
+function formatOnboardingState(cid, companyRow, settingsRow) {
   let saved = {};
   if (settingsRow?.value_json) {
     try {
@@ -4862,6 +4945,20 @@ export async function getOnboardingState(env, user) {
     doc_mode: saved.doc_mode || "nv_only",
     completed_steps: Array.isArray(saved.completed_steps) ? saved.completed_steps : [],
   };
+}
+
+export async function getOnboardingState(env, user) {
+  const db = env.XILIANA_DB;
+  const cid = companyOf(user);
+  const mc = await hasMultiCompany(db);
+  const specs = onboardingQuerySpecs(cid, mc);
+  const batch = [];
+  if (specs.company) batch.push(specs.company);
+  batch.push(specs.settings);
+  const res = await batchSelect(db, batch);
+  const companyRow = specs.company ? res[0] : null;
+  const settingsRow = specs.company ? res[1] : res[0];
+  return formatOnboardingState(cid, companyRow, settingsRow);
 }
 
 export async function saveOnboardingStep(env, user, p = {}) {
@@ -5392,7 +5489,7 @@ export async function saveOnboardingStep(env, user, p = {}) {
 
 export async function bootstrap(env, user, opts = {}) {
   const db = env.XILIANA_DB;
-  await ensureRetailSchema(db);
+  await Promise.all([ensureRetailSchema(db), ensurePaymentPushSchema(db)]);
   const mc = await hasMultiCompany(db);
   const cid = companyOf(user);
   const period = ["today", "week", "30days", "month"].includes(opts.period)
@@ -5401,11 +5498,89 @@ export async function bootstrap(env, user, opts = {}) {
   const isOwner = user.role === "owner";
   const isOperator = isOwner || user.role === "support";
   const isCashier = user.role === "cashier";
+  const saleColsMc = SALE_SELECT_COLS.replace("l.name location_name", "COALESCE(l.display_name,l.name) location_name");
+  const companyFilter = mc ? " AND COALESCE(m.company_id,'company-xiliana')=?" : "";
 
-  const [locs, accessibleCompanies] = await Promise.all([
-    locations(env, cid),
-    listUserCompanies(env, user),
+  const specs1 = [];
+  const idx1 = {};
+  const pushSpec = (specs, spec) => specs.push(spec) - 1;
+
+  idx1.locs = pushSpec(specs1, locationsQuerySpec(cid, mc));
+  if (mc) {
+    idx1.companies = pushSpec(specs1, userCompaniesQuerySpec(user));
+  }
+  idx1.prodStart = specs1.length;
+  for (const sp of productsQuerySpecs(cid, mc)) specs1.push(sp);
+
+  if (isOperator || isCashier) {
+    idx1.salesRows = pushSpec(specs1, {
+      sql: `SELECT ${mc ? saleColsMc : SALE_SELECT_COLS} FROM orders o LEFT JOIN sale_meta m ON o.id=m.order_id LEFT JOIN locations l ON l.id=m.location_id LEFT JOIN tax_documents t ON t.order_id=o.id WHERE o.state IN('paid','paid_stock_conflict') AND o.paid_at>=? AND (? IS NULL OR m.location_id=?)${companyFilter} ORDER BY o.paid_at DESC,o.id DESC LIMIT ? OFFSET ?`,
+      params: [0, null, null, ...(mc ? [cid] : []), 200, 0],
+    });
+    idx1.creditNotes = pushSpec(specs1, creditNoteListQuerySpec(cid));
+    idx1.layaways = pushSpec(specs1, layawayListQuerySpec(cid, mc));
+  }
+
+  if (isOwner) {
+    const userSpecs = companyUsersQuerySpecs(cid, mc);
+    idx1.usrsStart = specs1.length;
+    idx1.usrsCount = userSpecs.length;
+    for (const sp of userSpecs) specs1.push(sp);
+
+    const onbSpecs = onboardingQuerySpecs(cid, mc);
+    if (onbSpecs.company) idx1.onbCompany = pushSpec(specs1, onbSpecs.company);
+    idx1.onbSettings = pushSpec(specs1, onbSpecs.settings);
+  }
+
+  if (isOperator) {
+    idx1.custs = pushSpec(specs1, {
+      sql: mc
+        ? "SELECT id,name,phone,email,doc_type,doc_number,fiscal_address,verified_source,verified_at FROM customers WHERE company_id=? ORDER BY name LIMIT 500"
+        : "SELECT id,name,phone,email,doc_type,doc_number,fiscal_address,verified_source,verified_at FROM customers ORDER BY name LIMIT 500",
+      params: mc ? [cid] : [],
+    });
+    idx1.aud = pushSpec(specs1, {
+      sql: mc
+        ? "SELECT a.id,a.actor_id,a.actor_email,a.action,a.target_type,a.target_id,a.before_json,a.after_json,a.created_at FROM audit_log a LEFT JOIN audit_companies ac ON ac.audit_id=a.id WHERE COALESCE(ac.company_id,'company-xiliana')=? ORDER BY a.created_at DESC,a.rowid DESC LIMIT 250"
+        : "SELECT id,actor_id,actor_email,action,target_type,target_id,before_json,after_json,created_at FROM audit_log ORDER BY created_at DESC,rowid DESC LIMIT 250",
+      params: mc ? [cid] : [],
+    });
+    idx1.imgCountRow = pushSpec(specs1, {
+      sql: mc
+        ? "SELECT COUNT(*) amount FROM product_images pi JOIN products p USING(sku) WHERE p.company_id=?"
+        : "SELECT COUNT(*) amount FROM product_images",
+      params: mc ? [cid] : [],
+      single: true,
+    });
+  }
+
+  if (!isCashier) {
+    idx1.supps = pushSpec(specs1, {
+      sql: mc
+        ? "SELECT s.id,COALESCE(s.display_name,s.name) AS name,s.contact_name,s.phone,s.email,s.notes,s.active,s.rating,(SELECT COUNT(*) FROM products p WHERE p.supplier_id=s.id AND p.company_id=?) product_count FROM suppliers s WHERE s.company_id=? ORDER BY s.active DESC,COALESCE(s.rating,0) DESC,COALESCE(s.display_name,s.name)"
+        : "SELECT s.id,s.name,s.contact_name,s.phone,s.email,s.notes,s.active,s.rating,(SELECT COUNT(*) FROM products p WHERE p.supplier_id=s.id) product_count FROM suppliers s ORDER BY s.active DESC,COALESCE(s.rating,0) DESC,s.name",
+      params: mc ? [cid, cid] : [],
+    });
+    idx1.drfts = pushSpec(specs1, {
+      sql: mc
+        ? "SELECT id,images_json,created_at FROM product_drafts WHERE company_id=? ORDER BY created_at DESC,id"
+        : "SELECT id,images_json,created_at FROM product_drafts ORDER BY created_at DESC,id",
+      params: mc ? [cid] : [],
+    });
+    idx1.purchases = pushSpec(specs1, purchaseListQuerySpec(cid));
+  }
+
+  const [b1Rows, taxCfg, subscription] = await Promise.all([
+    batchSelect(db, specs1),
+    isOperator || isCashier ? getTaxConfig(env, cid) : Promise.resolve(null),
+    getCompanySubscription(env, cid),
   ]);
+
+  const locs = b1Rows[idx1.locs] || [];
+  const accessibleCompanies = mc
+    ? formatUserCompaniesRows(b1Rows[idx1.companies], user)
+    : defaultUserCompaniesFallback(user);
+
   let activeLocationId = text(opts.locationId, 80);
   if (!locs.some((l) => l.id === activeLocationId && l.active)) {
     activeLocationId =
@@ -5413,112 +5588,108 @@ export async function bootstrap(env, user, opts = {}) {
       locs.find((l) => l.active)?.id ||
       "location-main";
   }
+  const activeLocObj = locs.find((l) => l.id === activeLocationId && l.active) || null;
 
-  const [
-    productList,
-    levelList,
-    salesList,
-    usrs,
-    taxCfg,
-    batchPayload,
-  ] = await Promise.all([
-    products(env, cid),
-    inventoryLevels(env, activeLocationId, cid).catch(() => []),
-    isOperator || isCashier ? sales(env, 0, null, { limit: 200, companyId: cid }) : Promise.resolve([]),
-    isOwner ? companyUsers(env, cid) : Promise.resolve([]),
-    isOperator || isCashier ? getTaxConfig(env, cid) : Promise.resolve(null),
-    (async () => {
-      const specs = [];
-      const idx = {};
-      if (isOperator || isCashier) {
-        idx.cashCur = specs.length;
-        specs.push({
-          sql: mc
-            ? `SELECT c.id,c.opened_at,c.opening_cents,c.closed_at,c.counted_cents,c.expected_cents,c.location_id,
-                      COALESCE((SELECT SUM(f.amount_cents) FROM financial_entries f JOIN payments p USING(payment_key) JOIN sale_meta m ON m.order_id=p.order_id WHERE m.session_id=c.id AND p.provider='cash'),0) AS sales_cents,
-                      COALESCE((SELECT SUM(cm.amount_cents) FROM cash_movements cm WHERE cm.session_id=c.id),0) AS movements_cents
-               FROM cash_sessions c
-               WHERE c.closed_at IS NULL AND c.location_id=? AND c.company_id=?`
-            : `SELECT c.id,c.opened_at,c.opening_cents,c.closed_at,c.counted_cents,c.expected_cents,c.location_id,
-                      COALESCE((SELECT SUM(f.amount_cents) FROM financial_entries f JOIN payments p USING(payment_key) JOIN sale_meta m ON m.order_id=p.order_id WHERE m.session_id=c.id AND p.provider='cash'),0) AS sales_cents,
-                      COALESCE((SELECT SUM(cm.amount_cents) FROM cash_movements cm WHERE cm.session_id=c.id),0) AS movements_cents
-               FROM cash_sessions c
-               WHERE c.closed_at IS NULL AND c.location_id=?`,
-          params: mc ? [activeLocationId, cid] : [activeLocationId],
-          single: true,
-        });
-      }
-      if (isOperator) {
-        idx.cashHist = specs.length;
-        specs.push({
-          sql: "SELECT id,opened_at,opening_cents,closed_at,counted_cents,expected_cents,location_id FROM cash_sessions WHERE location_id=? ORDER BY opened_at DESC LIMIT 100",
-          params: [activeLocationId],
-        });
-        idx.cashMoves = specs.length;
-        specs.push({
-          sql: "SELECT m.id,m.session_id,m.amount_cents,m.note,m.created_at FROM cash_movements m JOIN cash_sessions c ON c.id=m.session_id WHERE c.location_id=? ORDER BY m.created_at DESC LIMIT 100",
-          params: [activeLocationId],
-        });
-        idx.custs = specs.length;
-        specs.push({
-          sql: mc
-            ? "SELECT id,name,phone,email,doc_type,doc_number,fiscal_address,verified_source,verified_at FROM customers WHERE company_id=? ORDER BY name LIMIT 500"
-            : "SELECT id,name,phone,email,doc_type,doc_number,fiscal_address,verified_source,verified_at FROM customers ORDER BY name LIMIT 500",
-          params: mc ? [cid] : [],
-        });
-        idx.aud = specs.length;
-        specs.push({
-          sql: mc
-            ? "SELECT a.id,a.actor_id,a.actor_email,a.action,a.target_type,a.target_id,a.before_json,a.after_json,a.created_at FROM audit_log a LEFT JOIN audit_companies ac ON ac.audit_id=a.id WHERE COALESCE(ac.company_id,'company-xiliana')=? ORDER BY a.created_at DESC,a.rowid DESC LIMIT 250"
-            : "SELECT id,actor_id,actor_email,action,target_type,target_id,before_json,after_json,created_at FROM audit_log ORDER BY created_at DESC,rowid DESC LIMIT 250",
-          params: mc ? [cid] : [],
-        });
-        idx.imgCountRow = specs.length;
-        specs.push({
-          sql: mc
-            ? "SELECT COUNT(*) amount FROM product_images pi JOIN products p USING(sku) WHERE p.company_id=?"
-            : "SELECT COUNT(*) amount FROM product_images",
-          params: mc ? [cid] : [],
-          single: true,
-        });
-      }
-      if (!isCashier) {
-        idx.supps = specs.length;
-        specs.push({
-          sql: mc
-            ? "SELECT s.id,COALESCE(s.display_name,s.name) AS name,s.contact_name,s.phone,s.email,s.notes,s.active,s.rating,(SELECT COUNT(*) FROM products p WHERE p.supplier_id=s.id AND p.company_id=?) product_count FROM suppliers s WHERE s.company_id=? ORDER BY s.active DESC,COALESCE(s.rating,0) DESC,COALESCE(s.display_name,s.name)"
-            : "SELECT s.id,s.name,s.contact_name,s.phone,s.email,s.notes,s.active,s.rating,(SELECT COUNT(*) FROM products p WHERE p.supplier_id=s.id) product_count FROM suppliers s ORDER BY s.active DESC,COALESCE(s.rating,0) DESC,s.name",
-          params: mc ? [cid, cid] : [],
-        });
-        idx.drfts = specs.length;
-        specs.push({
-          sql: mc
-            ? "SELECT id,images_json,created_at FROM product_drafts WHERE company_id=? ORDER BY created_at DESC,id"
-            : "SELECT id,images_json,created_at FROM product_drafts ORDER BY created_at DESC,id",
-          params: mc ? [cid] : [],
-        });
-      }
-      const rows = await batchSelect(db, specs);
-      return { idx, rows };
-    })(),
-  ]);
-  const { idx, rows: bRows } = batchPayload;
-  const cashCur = idx.cashCur !== undefined ? formatCashSessionRow(bRows[idx.cashCur]) : null;
-  const cashHist = idx.cashHist !== undefined ? bRows[idx.cashHist] || [] : [];
-  const cashMoves = idx.cashMoves !== undefined ? bRows[idx.cashMoves] || [] : [];
-  const custs = idx.custs !== undefined ? bRows[idx.custs] || [] : [];
-  const supps = idx.supps !== undefined ? bRows[idx.supps] || [] : [];
-  const aud = idx.aud !== undefined ? bRows[idx.aud] || [] : [];
-  const drfts = idx.drfts !== undefined
-    ? (bRows[idx.drfts] || []).map((d) => ({
+  const salesRows = idx1.salesRows !== undefined ? b1Rows[idx1.salesRows] || [] : [];
+  const purchaseRows = idx1.purchases !== undefined ? b1Rows[idx1.purchases] || [] : [];
+  const layawayRows = idx1.layaways !== undefined ? b1Rows[idx1.layaways] || [] : [];
+  const { start: dashStart, end: dashEnd } = dashboardWindow(period);
+
+  const specs2 = [];
+  const idx2 = {};
+  if (activeLocObj) {
+    idx2.levels = pushSpec(specs2, inventoryLevelsQuerySpec(activeLocationId, activeLocObj.is_default, cid, mc));
+  }
+  if (isOperator || isCashier) {
+    idx2.cashCur = pushSpec(specs2, {
+      sql: mc
+        ? `SELECT c.id,c.opened_at,c.opening_cents,c.closed_at,c.counted_cents,c.expected_cents,c.location_id,
+                  COALESCE((SELECT SUM(f.amount_cents) FROM financial_entries f JOIN payments p USING(payment_key) JOIN sale_meta m ON m.order_id=p.order_id WHERE m.session_id=c.id AND p.provider='cash'),0) AS sales_cents,
+                  COALESCE((SELECT SUM(cm.amount_cents) FROM cash_movements cm WHERE cm.session_id=c.id),0) AS movements_cents
+           FROM cash_sessions c
+           WHERE c.closed_at IS NULL AND c.location_id=? AND c.company_id=?`
+        : `SELECT c.id,c.opened_at,c.opening_cents,c.closed_at,c.counted_cents,c.expected_cents,c.location_id,
+                  COALESCE((SELECT SUM(f.amount_cents) FROM financial_entries f JOIN payments p USING(payment_key) JOIN sale_meta m ON m.order_id=p.order_id WHERE m.session_id=c.id AND p.provider='cash'),0) AS sales_cents,
+                  COALESCE((SELECT SUM(cm.amount_cents) FROM cash_movements cm WHERE cm.session_id=c.id),0) AS movements_cents
+           FROM cash_sessions c
+           WHERE c.closed_at IS NULL AND c.location_id=?`,
+      params: mc ? [activeLocationId, cid] : [activeLocationId],
+      single: true,
+    });
+  }
+  if (isOperator) {
+    idx2.cashHist = pushSpec(specs2, {
+      sql: "SELECT id,opened_at,opening_cents,closed_at,counted_cents,expected_cents,location_id FROM cash_sessions WHERE location_id=? ORDER BY opened_at DESC LIMIT 100",
+      params: [activeLocationId],
+    });
+    idx2.cashMoves = pushSpec(specs2, {
+      sql: "SELECT m.id,m.session_id,m.amount_cents,m.note,m.created_at FROM cash_movements m JOIN cash_sessions c ON c.id=m.session_id WHERE c.location_id=? ORDER BY m.created_at DESC LIMIT 100",
+      params: [activeLocationId],
+    });
+    idx2.dashReceipts = pushSpec(specs2, {
+      sql: "SELECT COALESCE(SUM(f.amount_cents),0) amount FROM financial_entries f JOIN payments py USING(payment_key) JOIN sale_meta m ON m.order_id=py.order_id WHERE f.created_at>=? AND f.created_at<? AND m.location_id=?",
+      params: [dashStart, dashEnd, activeLocationId],
+      single: true,
+    });
+  }
+  if (salesRows.length) {
+    const orderIds = salesRows.map((r) => r.id);
+    const ph = orderIds.map(() => "?").join(",");
+    idx2.saleLines = pushSpec(specs2, {
+      sql: `SELECT l.order_id,l.sku,l.quantity,l.unit_price_cents,p.name,p.image,p.category FROM order_lines l JOIN products p USING(sku) WHERE l.order_id IN (${ph})`,
+      params: orderIds,
+    });
+  }
+  const purchaseLineSpec = purchaseLinesQuerySpec(purchaseRows);
+  if (purchaseLineSpec) idx2.purchaseLines = pushSpec(specs2, purchaseLineSpec);
+  const layawayDetailSpecs = layawayDetailQuerySpecs(layawayRows);
+  if (layawayDetailSpecs) {
+    idx2.layawayLines = pushSpec(specs2, layawayDetailSpecs.lines);
+    idx2.layawayPayments = pushSpec(specs2, layawayDetailSpecs.payments);
+  }
+
+  const b2Rows = specs2.length ? await batchSelect(db, specs2) : [];
+
+  const productList = formatProductsRows(
+    b1Rows[idx1.prodStart],
+    b1Rows[idx1.prodStart + 1],
+    b1Rows[idx1.prodStart + 2],
+    b1Rows[idx1.prodStart + 3],
+  );
+  const levelList = idx2.levels !== undefined ? b2Rows[idx2.levels] || [] : [];
+  const saleLines = idx2.saleLines !== undefined ? b2Rows[idx2.saleLines] || [] : [];
+  const salesList = salesRows.length
+    ? await formatSalesRows(salesRows, saleLines, env.CREDENTIAL_ENCRYPTION_KEY || "")
+    : [];
+  const usrs = isOwner
+    ? formatCompanyUsersRows(
+        b1Rows[idx1.usrsStart],
+        idx1.usrsCount > 1 ? b1Rows[idx1.usrsStart + 1] : null,
+        mc,
+        cid,
+      )
+    : [];
+
+  const cashCur = idx2.cashCur !== undefined ? formatCashSessionRow(b2Rows[idx2.cashCur]) : null;
+  const cashHist = idx2.cashHist !== undefined ? b2Rows[idx2.cashHist] || [] : [];
+  const cashMoves = idx2.cashMoves !== undefined ? b2Rows[idx2.cashMoves] || [] : [];
+  const custs = idx1.custs !== undefined ? b1Rows[idx1.custs] || [] : [];
+  const supps = idx1.supps !== undefined ? b1Rows[idx1.supps] || [] : [];
+  const aud = idx1.aud !== undefined ? b1Rows[idx1.aud] || [] : [];
+  const drfts = idx1.drfts !== undefined
+    ? (b1Rows[idx1.drfts] || []).map((d) => ({
         id: d.id,
         created_at: d.created_at,
         images: JSON.parse(d.images_json).map((i) => ({ url: i.url })),
       }))
     : [];
-  const imgCountRow = idx.imgCountRow !== undefined ? bRows[idx.imgCountRow] : { amount: 0 };
+  const imgCountRow = idx1.imgCountRow !== undefined ? b1Rows[idx1.imgCountRow] : { amount: 0 };
   const onboardingState = isOwner
-    ? await getOnboardingState(env, user).catch(() => ({ completed: true, current_step: 1, default_min_stock: 2 }))
+    ? formatOnboardingState(
+        cid,
+        idx1.onbCompany !== undefined ? b1Rows[idx1.onbCompany] : null,
+        b1Rows[idx1.onbSettings] || null,
+      )
     : { completed: true };
 
   const cashBox = isOperator
@@ -5537,6 +5708,8 @@ export async function bootstrap(env, user, opts = {}) {
           levels: levelList,
           products: productList,
           cash: cashCur,
+          resolvedLocationId: activeLocationId,
+          receiptsAmount: Number(b2Rows[idx2.dashReceipts]?.amount || 0),
         },
         cid,
       )
@@ -5584,12 +5757,20 @@ export async function bootstrap(env, user, opts = {}) {
       }
     : {};
 
-  const [recentPurchases, recentCreditNotes, layawaysData, subscription] = await Promise.all([
-    !isCashier ? listPurchases(env, cid).catch(() => []) : Promise.resolve([]),
-    isOperator || isCashier ? listCreditNotes(env, cid).catch(() => []) : Promise.resolve([]),
-    isOperator || isCashier ? listLayaways(env, cid).catch(() => ({ accounts: [], summary: {} })) : Promise.resolve({ accounts: [], summary: {} }),
-    getCompanySubscription(env, cid),
-  ]);
+  const recentPurchases = !isCashier
+    ? formatPurchasesRows(purchaseRows, idx2.purchaseLines !== undefined ? b2Rows[idx2.purchaseLines] : [])
+    : [];
+  const recentCreditNotes = isOperator || isCashier
+    ? formatCreditNotesRows(b1Rows[idx1.creditNotes] || [])
+    : [];
+  const layawaysData = isOperator || isCashier
+    ? await formatLayawaysData(
+        env,
+        layawayRows,
+        idx2.layawayLines !== undefined ? b2Rows[idx2.layawayLines] : [],
+        idx2.layawayPayments !== undefined ? b2Rows[idx2.layawayPayments] : [],
+      )
+    : { accounts: [], summary: {} };
 
   return {
     company: activeCompany,
@@ -5700,9 +5881,9 @@ export async function importProductsBulk(env, user, p = {}) {
     const costCents = parseMoneyCents(it.cost_cents, it.cost_soles);
     const rawQty =
       it.quantity === "" || it.quantity === undefined || it.quantity === null
-        ? 0
+        ? null
         : Number(String(it.quantity).replace(",", "."));
-    const qty = Number.isFinite(rawQty) && rawQty >= 0 ? Math.round(rawQty) : 0;
+    const qty = rawQty !== null && Number.isFinite(rawQty) && rawQty >= 0 ? Math.round(rawQty) : null;
     const rawMin =
       it.minimum_stock === "" || it.minimum_stock === undefined || it.minimum_stock === null
         ? 2
@@ -5781,7 +5962,7 @@ export async function importProductsBulk(env, user, p = {}) {
         stmt(db, "INSERT OR IGNORE INTO categories(name) VALUES(?)", category),
         stmt(
           db,
-          "INSERT INTO stock_levels(sku,location_id,on_hand,updated_at) VALUES(?,?,?,?) ON CONFLICT(sku,location_id) DO UPDATE SET on_hand=excluded.on_hand, updated_at=excluded.updated_at",
+          "INSERT INTO stock_levels(sku,location_id,on_hand,updated_at) VALUES(?,?,?,?) ON CONFLICT(sku,location_id) DO UPDATE SET on_hand=COALESCE(excluded.on_hand, stock_levels.on_hand), updated_at=excluded.updated_at",
           matchedSku,
           locId,
           qty,

@@ -25,8 +25,10 @@ public class KeepAliveService extends Service {
         super.onCreate();
         heartbeatScheduler = Executors.newSingleThreadScheduledExecutor();
         heartbeatScheduler.scheduleAtFixedRate(() -> {
-            Prefs prefs = new Prefs(getApplicationContext());
-            WebhookClient.sendHeartbeat(prefs);
+            try {
+                Prefs prefs = new Prefs(getApplicationContext());
+                WebhookClient.sendHeartbeat(prefs);
+            } catch (Throwable ignored) {}
         }, 15, 15, TimeUnit.MINUTES);
     }
 
@@ -62,7 +64,11 @@ public class KeepAliveService extends Service {
         } catch (Throwable ignored) {}
 
         if (heartbeatScheduler != null) {
-            heartbeatScheduler.execute(() -> WebhookClient.sendHeartbeat(new Prefs(getApplicationContext())));
+            heartbeatScheduler.execute(() -> {
+                try {
+                    WebhookClient.sendHeartbeat(new Prefs(getApplicationContext()));
+                } catch (Throwable ignored) {}
+            });
         }
 
         return START_STICKY;
